@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 import '../theme.dart';
 
 class AccordionInput extends StatefulWidget {
@@ -109,6 +110,107 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
     }
   }
 
+  void _showPreviewDialog() {
+    final text = _textController.text;
+    if (text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Please paste a schedule first!',
+            style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+          ),
+          backgroundColor: ShuttleTheme.neonPink,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: ShuttleTheme.surfaceContainerLowest,
+          surfaceTintColor: ShuttleTheme.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+            side: const BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+          ),
+          title: Row(
+            children: [
+              const Icon(
+                Icons.visibility_outlined,
+                color: ShuttleTheme.neonPink,
+                size: 24,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'SCHEDULE PREVIEW',
+                style: ShuttleTheme.headlineSm.copyWith(
+                  color: ShuttleTheme.neonPink,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          content: Container(
+            width: double.maxFinite,
+            constraints: const BoxConstraints(maxHeight: 350),
+            padding: const EdgeInsets.all(ShuttleTheme.sm),
+            decoration: BoxDecoration(
+              color: ShuttleTheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+              border: Border.all(
+                color: ShuttleTheme.outline,
+                width: 1.0,
+              ),
+            ),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                text,
+                style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(
+                'CLOSE',
+                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonTeal),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _shareSchedule() {
+    final text = _textController.text;
+    if (text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Please paste a schedule first!',
+            style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+          ),
+          backgroundColor: ShuttleTheme.neonPink,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+    
+    final box = context.findRenderObject() as RenderBox?;
+    SharePlus.instance.share(
+      ShareParams(
+        text: text,
+        sharePositionOrigin: box != null ? (box.localToGlobal(Offset.zero) & box.size) : null,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -192,6 +294,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                     controller: _textController,
                     maxLines: 5,
                     onChanged: (text) {
+                      setState(() {});
                       widget.onProcess(text, true);
                     },
                     style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
@@ -214,54 +317,119 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                   const SizedBox(height: ShuttleTheme.md),
                   
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      TextButton.icon(
-                        onPressed: _copyScheduleToClipboard,
-                        icon: const Icon(
-                          Icons.copy_outlined,
-                          color: ShuttleTheme.neonYellow,
-                          size: 18,
-                        ),
-                        label: Text(
-                          'Copy',
-                          style: ShuttleTheme.bodySm.copyWith(
-                            color: ShuttleTheme.neonYellow,
-                            fontWeight: FontWeight.bold,
+                      // Preview Button
+                      Expanded(
+                        child: TextButton.icon(
+                          onPressed: _showPreviewDialog,
+                          icon: const Icon(
+                            Icons.visibility_outlined,
+                            color: ShuttleTheme.neonPink,
+                            size: 18,
                           ),
-                        ),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          side: BorderSide(color: ShuttleTheme.neonYellow.withOpacity(0.3)),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                          label: Text(
+                            'Preview',
+                            style: ShuttleTheme.bodySm.copyWith(
+                              color: ShuttleTheme.neonPink,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            side: BorderSide(color: ShuttleTheme.neonPink.withOpacity(0.3)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                            ),
                           ),
                         ),
                       ),
                       const SizedBox(width: ShuttleTheme.sm),
-                      TextButton.icon(
-                        onPressed: _clearSchedule,
-                        icon: const Icon(
-                          Icons.delete_sweep_outlined,
-                          color: ShuttleTheme.neonTeal,
-                          size: 18,
-                        ),
-                        label: Text(
-                          'Clear',
-                          style: ShuttleTheme.bodySm.copyWith(
-                            color: ShuttleTheme.neonTeal,
-                            fontWeight: FontWeight.bold,
+                      // Share Button
+                      Expanded(
+                        child: TextButton.icon(
+                          onPressed: _shareSchedule,
+                          icon: const Icon(
+                            Icons.share_outlined,
+                            color: Color(0xFF25D366),
+                            size: 18,
+                          ),
+                          label: Text(
+                            'Share',
+                            style: ShuttleTheme.bodySm.copyWith(
+                              color: const Color(0xFF25D366),
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            side: BorderSide(color: const Color(0xFF25D366).withOpacity(0.3)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                            ),
                           ),
                         ),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          side: BorderSide(color: ShuttleTheme.neonTeal.withOpacity(0.3)),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: ShuttleTheme.sm),
+                  Row(
+                    children: [
+                      // Copy Button
+                      Expanded(
+                        child: TextButton.icon(
+                          onPressed: _copyScheduleToClipboard,
+                          icon: const Icon(
+                            Icons.copy_outlined,
+                            color: ShuttleTheme.neonYellow,
+                            size: 18,
+                          ),
+                          label: Text(
+                            'Copy',
+                            style: ShuttleTheme.bodySm.copyWith(
+                              color: ShuttleTheme.neonYellow,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            side: BorderSide(color: ShuttleTheme.neonYellow.withOpacity(0.3)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: ShuttleTheme.sm),
+                      // Clear Button
+                      Expanded(
+                        child: TextButton.icon(
+                          onPressed: _clearSchedule,
+                          icon: const Icon(
+                            Icons.delete_sweep_outlined,
+                            color: ShuttleTheme.neonTeal,
+                            size: 18,
+                          ),
+                          label: Text(
+                            'Clear',
+                            style: ShuttleTheme.bodySm.copyWith(
+                              color: ShuttleTheme.neonTeal,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            side: BorderSide(color: ShuttleTheme.neonTeal.withOpacity(0.3)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                            ),
                           ),
                         ),
                       ),
