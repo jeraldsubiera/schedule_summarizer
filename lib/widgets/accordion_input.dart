@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../theme.dart';
 
 class AccordionInput extends StatefulWidget {
@@ -79,6 +80,23 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
         _animationController.reverse();
       }
     });
+  }
+
+  void _copyScheduleToClipboard() {
+    final text = _textController.text;
+    if (text.isNotEmpty) {
+      Clipboard.setData(ClipboardData(text: text));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Schedule text copied to clipboard!',
+            style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+          ),
+          backgroundColor: ShuttleTheme.neonTeal,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   void _clearSchedule() {
@@ -173,6 +191,9 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                   TextField(
                     controller: _textController,
                     maxLines: 5,
+                    onChanged: (text) {
+                      widget.onProcess(text, true);
+                    },
                     style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
                     decoration: InputDecoration(
                       hintText: 'Paste your raw schedule here...',
@@ -192,45 +213,34 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                   ),
                   const SizedBox(height: ShuttleTheme.md),
                   
-                  // Remember Checkbox
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: Checkbox(
-                              value: _remember,
-                              activeColor: ShuttleTheme.neonPink,
-                              checkColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                              ),
-                              side: BorderSide(color: ShuttleTheme.neonPink.withOpacity(0.5), width: 1.5),
-                              onChanged: (val) {
-                                setState(() {
-                                  _remember = val ?? false;
-                                });
-                              },
-                            ),
+                      TextButton.icon(
+                        onPressed: _copyScheduleToClipboard,
+                        icon: const Icon(
+                          Icons.copy_outlined,
+                          color: ShuttleTheme.neonYellow,
+                          size: 18,
+                        ),
+                        label: Text(
+                          'Copy',
+                          style: ShuttleTheme.bodySm.copyWith(
+                            color: ShuttleTheme.neonYellow,
+                            fontWeight: FontWeight.bold,
                           ),
-                          const SizedBox(width: 8),
-                          GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                _remember = !_remember;
-                              });
-                            },
-                            child: Text(
-                              'Save',
-                              style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onSurfaceVariant),
-                            ),
+                        ),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          side: BorderSide(color: ShuttleTheme.neonYellow.withOpacity(0.3)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
                           ),
-                        ],
+                        ),
                       ),
+                      const SizedBox(width: ShuttleTheme.sm),
                       TextButton.icon(
                         onPressed: _clearSchedule,
                         icon: const Icon(
@@ -246,51 +256,16 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                           ),
                         ),
                         style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           minimumSize: Size.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          side: BorderSide(color: ShuttleTheme.neonTeal.withOpacity(0.3)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                          ),
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: ShuttleTheme.md),
-                  
-                  // Process Schedule Button
-                  Container(
-                    width: double.infinity,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(ShuttleTheme.radiusFull),
-                      boxShadow: [
-                        BoxShadow(
-                          color: ShuttleTheme.neonPink.withOpacity(0.3),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        )
-                      ],
-                    ),
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: ShuttleTheme.neonPink,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusFull),
-                        ),
-                      ),
-                      onPressed: () {
-                        widget.onProcess(_textController.text, _remember);
-                        _toggleExpanded(); // Auto collapse on process
-                      },
-                      child: Text(
-                        'PROCESS SCHEDULE',
-                        style: ShuttleTheme.bodyMd.copyWith(
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                    ),
                   ),
                 ],
               ),

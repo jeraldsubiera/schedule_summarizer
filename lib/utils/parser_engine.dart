@@ -124,12 +124,33 @@ class ParserEngine {
     // Heuristics: Scan for player entries
     final numberedPlayerRegex = RegExp(r'^(\d+)\s*[\.\)]\s*(.*)');
     final List<String> numberedLines = [];
+    final List<String> pendingLines = [];
     int maxSlotNumber = 0;
     bool hasEmptyNumberedSlot = false;
     bool inPendingSection = false;
     for (var line in lines) {
       if (line.toLowerCase().contains('pending')) {
         inPendingSection = true;
+        // Check if there are player names on the same line after a colon/dash
+        final pendingLabelRegex = RegExp(r'pending\s*[:\-]\s*(.*)', caseSensitive: false);
+        final matchPending = pendingLabelRegex.firstMatch(line);
+        if (matchPending != null) {
+          final rawPart = matchPending.group(1)!.trim();
+          if (rawPart.isNotEmpty) {
+            if (rawPart.contains(',')) {
+              final parts = rawPart.split(',');
+              for (var part in parts) {
+                final trimmedPart = part.trim();
+                if (trimmedPart.isNotEmpty) {
+                  pendingLines.add(trimmedPart);
+                }
+              }
+            } else {
+              pendingLines.add(rawPart);
+            }
+          }
+        }
+        continue;
       }
       final match = numberedPlayerRegex.firstMatch(line);
       if (match != null) {
@@ -145,9 +166,35 @@ class ParserEngine {
           } else {
             hasEmptyNumberedSlot = true;
           }
+        } else {
+          if (playerPart.isNotEmpty) {
+            pendingLines.add(playerPart);
+          }
+        }
+      } else if (inPendingSection && line.isNotEmpty) {
+        final lower = line.toLowerCase();
+        if (!lower.contains('closed') &&
+            !lower.contains('gamelist') &&
+            !monthRegex.hasMatch(line) &&
+            !timeRegex.hasMatch(line) &&
+            !courtRegex.hasMatch(line) &&
+            !line.contains(RegExp(r'\b(CC|Club|Hall|Sports|KFF|Arena)\b', caseSensitive: false))) {
+          if (line.contains(',')) {
+            final parts = line.split(',');
+            for (var part in parts) {
+              final trimmedPart = part.trim();
+              if (trimmedPart.isNotEmpty) {
+                pendingLines.add(trimmedPart);
+              }
+            }
+          } else {
+            pendingLines.add(line);
+          }
         }
       }
     }
+
+    final List<String> pendingPlayers = [];
 
     if (numberedLines.isNotEmpty) {
       for (var playerPart in numberedLines) {
@@ -174,6 +221,15 @@ class ParserEngine {
     }
 
     players = players.toSet().toList(); // Remove duplicates
+
+    if (pendingLines.isNotEmpty) {
+      for (var playerPart in pendingLines) {
+        final cleaned = _capitalizeWords(playerPart);
+        if (cleaned.isNotEmpty) {
+          pendingPlayers.add(cleaned);
+        }
+      }
+    }
 
     // Remove the player line from active parsing lines if found
     final activeLines = lines.where((line) {
@@ -284,6 +340,7 @@ class ParserEngine {
       location: location.trim(),
       court: _capitalizeWords(court),
       players: players,
+      pendingPlayers: pendingPlayers,
       month: month,
       isIncomplete: isIncomplete,
       maxPlayers: maxPlayers,

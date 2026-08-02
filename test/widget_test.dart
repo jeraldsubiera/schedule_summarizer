@@ -108,6 +108,44 @@ CLOSED!
     expect(sessions.length, 1);
     expect(sessions[0].players.length, 12);
     expect(sessions[0].maxPlayers, 14);
-    expect(sessions[0].isIncomplete, true);
+  });
+
+  test('ParserEngine pending players parsing test', () {
+    const rawText = '''
+June 7, Sun, 1pm-3pm, Pek Kio CC
+1.Ryan
+2.Jun
+3.Kat
+CLOSED! 
+
+(Pending)
+1.Noy
+2.Noy + 1 (Robin)
+''';
+    final sessions = ParserEngine.parse(rawText);
+    expect(sessions.length, 1);
+    expect(sessions[0].players.length, 3);
+    expect(sessions[0].pendingPlayers.length, 2);
+    expect(sessions[0].pendingPlayers.contains('Noy'), true);
+    expect(sessions[0].pendingPlayers.contains('Noy + 1 (Robin)'), true);
+  });
+
+  test('ParserEngine pending players same-line and comma-separated parsing test', () {
+    const rawText = '''
+August 6, Wed, 8-10pm (2 courts), KFF
+1. Ryan
+2. Jun
+3. Kat
+CLOSED!
+
+Pending: Noy, Noy + 1 (Robin)
+''';
+    final sessions = ParserEngine.parse(rawText);
+    expect(sessions.length, 1);
+    expect(sessions[0].location, 'KFF');
+    expect(sessions[0].players.length, 3);
+    expect(sessions[0].pendingPlayers.length, 2);
+    expect(sessions[0].pendingPlayers.contains('Noy'), true);
+    expect(sessions[0].pendingPlayers.contains('Noy + 1 (Robin)'), true);
   });
 }

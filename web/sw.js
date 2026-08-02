@@ -1,6 +1,11 @@
+// Extract the version query parameter passed from the bootstrap loader
+const urlParams = new URLSearchParams(self.location.search);
+const version = urlParams.get('v');
+const serviceWorkerUrl = version ? '/flutter_service_worker.js?v=' + version : '/flutter_service_worker.js';
+
 // Import the Flutter-generated service worker, then add share-target handling.
 try {
-  importScripts('/flutter_service_worker.js');
+  importScripts(serviceWorkerUrl);
 } catch (e) {
   console.warn('Could not import flutter_service_worker.js:', e);
 }

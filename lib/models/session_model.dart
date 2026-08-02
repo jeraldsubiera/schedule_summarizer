@@ -6,6 +6,7 @@ class BadmintonSession {
   final String location;
   final String court;
   final List<String> players;
+  final List<String> pendingPlayers;
   final String month;
   final bool isIncomplete;
   final int maxPlayers;
@@ -16,10 +17,68 @@ class BadmintonSession {
     required this.location,
     required this.court,
     required this.players,
+    this.pendingPlayers = const [],
     required this.month,
     this.isIncomplete = false,
     this.maxPlayers = 0,
   });
+
+  BadmintonSession copyWith({
+    String? date,
+    String? time,
+    String? location,
+    String? court,
+    List<String>? players,
+    List<String>? pendingPlayers,
+    String? month,
+    bool? isIncomplete,
+    int? maxPlayers,
+  }) {
+    return BadmintonSession(
+      date: date ?? this.date,
+      time: time ?? this.time,
+      location: location ?? this.location,
+      court: court ?? this.court,
+      players: players ?? this.players,
+      pendingPlayers: pendingPlayers ?? this.pendingPlayers,
+      month: month ?? this.month,
+      isIncomplete: isIncomplete ?? this.isIncomplete,
+      maxPlayers: maxPlayers ?? this.maxPlayers,
+    );
+  }
+
+  String toRawTextBlock() {
+    final buffer = StringBuffer();
+    String header = date;
+    if (time.isNotEmpty) {
+      header += ', $time';
+    }
+    if (court.isNotEmpty && court.toLowerCase() != '1 court' && !court.toLowerCase().contains('court 1')) {
+      if (court.startsWith('(') && court.endsWith(')')) {
+        header += ' $court';
+      } else {
+        header += ' ($court)';
+      }
+    }
+    if (location.isNotEmpty) {
+      header += ', $location';
+    }
+    buffer.writeln(header);
+
+    for (int i = 0; i < players.length; i++) {
+      buffer.writeln('${i + 1}.${players[i]}');
+    }
+    buffer.writeln('CLOSED!');
+
+    if (pendingPlayers.isNotEmpty) {
+      buffer.writeln();
+      buffer.writeln('(Pending)');
+      for (int i = 0; i < pendingPlayers.length; i++) {
+        buffer.writeln('${i + 1}.${pendingPlayers[i]}');
+      }
+    }
+    return buffer.toString();
+  }
 
   Map<String, dynamic> toJson() {
     return {
@@ -28,6 +87,7 @@ class BadmintonSession {
       'location': location,
       'court': court,
       'players': players,
+      'pendingPlayers': pendingPlayers,
       'month': month,
       'isIncomplete': isIncomplete,
       'maxPlayers': maxPlayers,
@@ -36,12 +96,14 @@ class BadmintonSession {
 
   factory BadmintonSession.fromJson(Map<String, dynamic> json) {
     final playersList = List<String>.from(json['players'] ?? []);
+    final pendingPlayersList = List<String>.from(json['pendingPlayers'] ?? []);
     return BadmintonSession(
       date: json['date'] as String? ?? '',
       time: json['time'] as String? ?? '',
       location: json['location'] as String? ?? '',
       court: json['court'] as String? ?? '',
       players: playersList,
+      pendingPlayers: pendingPlayersList,
       month: json['month'] as String? ?? '',
       isIncomplete: json['isIncomplete'] as bool? ?? (playersList.length < 4),
       maxPlayers: json['maxPlayers'] as int? ?? 0,

@@ -4,10 +4,14 @@ import '../theme.dart';
 
 class ScheduleCard extends StatefulWidget {
   final BadmintonSession session;
+  final String searchQuery;
+  final ValueChanged<String>? onAddPendingPlayer;
 
   const ScheduleCard({
     Key? key,
     required this.session,
+    this.searchQuery = '',
+    this.onAddPendingPlayer,
   }) : super(key: key);
 
   @override
@@ -128,11 +132,17 @@ class _ScheduleCardState extends State<ScheduleCard> {
                               color: ShuttleTheme.neonTeal,
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              session.location,
-                              style: ShuttleTheme.bodyMd.copyWith(
+                            _buildHighlightedText(
+                              text: session.location,
+                              query: widget.searchQuery,
+                              baseStyle: ShuttleTheme.bodyMd.copyWith(
                                 color: ShuttleTheme.neonTeal,
                                 fontWeight: FontWeight.bold,
+                              ),
+                              highlightStyle: ShuttleTheme.bodyMd.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                backgroundColor: ShuttleTheme.neonYellow.withOpacity(0.3),
                               ),
                             ),
                           ],
@@ -145,16 +155,23 @@ class _ScheduleCardState extends State<ScheduleCard> {
                             spacing: 4,
                             runSpacing: 4,
                             children: session.players.map((player) {
+                              final hasMatch = widget.searchQuery.isNotEmpty &&
+                                  player.toLowerCase().contains(widget.searchQuery.toLowerCase());
+
                               return Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
                                   vertical: 3,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: ShuttleTheme.surfaceContainerLow,
+                                  color: hasMatch
+                                      ? ShuttleTheme.neonPink.withOpacity(0.2)
+                                      : ShuttleTheme.surfaceContainerLow,
                                   borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
                                   border: Border.all(
-                                    color: ShuttleTheme.outline.withOpacity(0.4),
+                                    color: hasMatch
+                                        ? ShuttleTheme.neonPink.withOpacity(0.8)
+                                        : ShuttleTheme.outline.withOpacity(0.4),
                                     width: 1.0,
                                   ),
                                 ),
@@ -163,13 +180,100 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                   style: ShuttleTheme.bodySm.copyWith(
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
-                                    color: ShuttleTheme.neonYellow,
+                                    color: hasMatch ? Colors.white : ShuttleTheme.neonYellow,
                                   ),
                                 ),
                               );
                             }).toList(),
                           ),
                         ],
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'PENDING ROSTER',
+                              style: ShuttleTheme.labelCaps.copyWith(
+                                color: ShuttleTheme.onBackground.withOpacity(0.4),
+                                fontSize: 8,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            InkWell(
+                              onTap: () => _showAddPendingPlayerDialog(context),
+                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.add,
+                                      size: 10,
+                                      color: ShuttleTheme.neonYellow,
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Text(
+                                      'ADD',
+                                      style: ShuttleTheme.labelCaps.copyWith(
+                                        color: ShuttleTheme.neonYellow,
+                                        fontSize: 8,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        if (session.pendingPlayers.isNotEmpty)
+                          Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
+                            children: session.pendingPlayers.map((player) {
+                              final hasMatch = widget.searchQuery.isNotEmpty &&
+                                  player.toLowerCase().contains(widget.searchQuery.toLowerCase());
+
+                              return Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: hasMatch
+                                      ? ShuttleTheme.neonPink.withOpacity(0.2)
+                                      : ShuttleTheme.surfaceContainerLow.withOpacity(0.5),
+                                  borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                  border: Border.all(
+                                    color: hasMatch
+                                        ? ShuttleTheme.neonPink.withOpacity(0.8)
+                                        : ShuttleTheme.outline.withOpacity(0.2),
+                                    width: 1.0,
+                                  ),
+                                ),
+                                child: Text(
+                                  player,
+                                  style: ShuttleTheme.bodySm.copyWith(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: hasMatch 
+                                        ? Colors.white 
+                                        : ShuttleTheme.onBackground.withOpacity(0.5),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          )
+                        else
+                          Text(
+                            'No pending players',
+                            style: ShuttleTheme.bodySm.copyWith(
+                              fontSize: 9,
+                              color: ShuttleTheme.onBackground.withOpacity(0.3),
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -194,12 +298,20 @@ class _ScheduleCardState extends State<ScheduleCard> {
                             )
                           ],
                         ),
-                        child: Text(
-                          session.court.toUpperCase(),
-                          style: ShuttleTheme.labelCaps.copyWith(
+                        child: _buildHighlightedText(
+                          text: session.court.toUpperCase(),
+                          query: widget.searchQuery,
+                          baseStyle: ShuttleTheme.labelCaps.copyWith(
                             color: badgeTextColor,
                             fontSize: 9,
                             fontWeight: FontWeight.w900,
+                          ),
+                          highlightStyle: ShuttleTheme.labelCaps.copyWith(
+                            color: badgeTextColor,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w900,
+                            backgroundColor: badgeTextColor.withOpacity(0.25),
+                            decoration: TextDecoration.underline,
                           ),
                         ),
                       ),
@@ -258,6 +370,118 @@ class _ScheduleCardState extends State<ScheduleCard> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _showAddPendingPlayerDialog(BuildContext context) {
+    final textController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: ShuttleTheme.surfaceContainerLow,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+            side: const BorderSide(color: ShuttleTheme.neonYellow, width: 1.0),
+          ),
+          title: Text(
+            'Add Pending Player',
+            style: ShuttleTheme.headlineSm.copyWith(color: ShuttleTheme.onBackground),
+          ),
+          content: TextField(
+            controller: textController,
+            autofocus: true,
+            style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
+            decoration: InputDecoration(
+              hintText: 'Enter name (e.g. Robin)',
+              hintStyle: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.3)),
+              enabledBorder: const UnderlineInputBorder(
+                borderSide: BorderSide(color: ShuttleTheme.outline),
+              ),
+              focusedBorder: const UnderlineInputBorder(
+                borderSide: BorderSide(color: ShuttleTheme.neonYellow),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(
+                'CANCEL',
+                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.6)),
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                final name = textController.text.trim();
+                if (name.isNotEmpty) {
+                  if (widget.onAddPendingPlayer != null) {
+                    widget.onAddPendingPlayer!(name);
+                  }
+                }
+                Navigator.pop(context);
+              },
+              child: Text(
+                'ADD',
+                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonYellow),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildHighlightedText({
+    required String text,
+    required String query,
+    required TextStyle baseStyle,
+    required TextStyle highlightStyle,
+  }) {
+    if (query.isEmpty) {
+      return Text(text, style: baseStyle);
+    }
+
+    final lowerText = text.toLowerCase();
+    final lowerQuery = query.toLowerCase();
+
+    if (!lowerText.contains(lowerQuery)) {
+      return Text(text, style: baseStyle);
+    }
+
+    final List<InlineSpan> spans = [];
+    int start = 0;
+
+    while (true) {
+      final int index = lowerText.indexOf(lowerQuery, start);
+      if (index == -1) {
+        spans.add(TextSpan(
+          text: text.substring(start),
+          style: baseStyle,
+        ));
+        break;
+      }
+
+      if (index > start) {
+        spans.add(TextSpan(
+          text: text.substring(start, index),
+          style: baseStyle,
+        ));
+      }
+
+      spans.add(TextSpan(
+        text: text.substring(index, index + query.length),
+        style: highlightStyle,
+      ));
+
+      start = index + query.length;
+    }
+
+    return RichText(
+      text: TextSpan(
+        children: spans,
+        style: baseStyle, // Set fallback base style for default text behavior
       ),
     );
   }

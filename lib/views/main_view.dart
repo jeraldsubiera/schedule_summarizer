@@ -173,6 +173,23 @@ class _MainViewState extends State<MainView> {
     final Set<String> players = {};
     for (var session in _sessions) {
       players.addAll(session.players);
+      players.addAll(session.pendingPlayers);
+    }
+    return players.toList()..sort();
+  }
+
+  List<String> _getDistinctConfirmedPlayers() {
+    final Set<String> players = {};
+    for (var session in _sessions) {
+      players.addAll(session.players);
+    }
+    return players.toList()..sort();
+  }
+
+  List<String> _getDistinctPendingPlayers() {
+    final Set<String> players = {};
+    for (var session in _sessions) {
+      players.addAll(session.pendingPlayers);
     }
     return players.toList()..sort();
   }
@@ -188,12 +205,39 @@ class _MainViewState extends State<MainView> {
       final query = _searchQuery.toLowerCase();
       filtered = filtered.where((session) {
         return session.players.any((p) => p.toLowerCase().contains(query)) ||
+               session.pendingPlayers.any((p) => p.toLowerCase().contains(query)) ||
                session.location.toLowerCase().contains(query) ||
                session.court.toLowerCase().contains(query);
       }).toList();
     }
 
     return filtered;
+  }
+
+  void _addPendingPlayerToSession(BadmintonSession session, String playerName) async {
+    setState(() {
+      final newPending = List<String>.from(session.pendingPlayers)..add(playerName);
+      final updatedSession = session.copyWith(pendingPlayers: newPending);
+      
+      final index = _sessions.indexOf(session);
+      if (index != -1) {
+        _sessions[index] = updatedSession;
+      }
+      
+      final buffer = StringBuffer();
+      for (int i = 0; i < _sessions.length; i++) {
+        buffer.write(_sessions[i].toRawTextBlock());
+        if (i < _sessions.length - 1) {
+          buffer.writeln();
+        }
+      }
+      _pastedText = buffer.toString();
+    });
+
+    final prefs = await SharedPreferences.getInstance();
+    if (_rememberSchedule) {
+      await prefs.setString(_prefPastedTextKey, _pastedText);
+    }
   }
 
   Map<String, List<BadmintonSession>> _groupSessionsByMonth(List<BadmintonSession> filtered) {
@@ -262,41 +306,6 @@ class _MainViewState extends State<MainView> {
         ),
       ),
       body: _buildBody(),
-      floatingActionButton: FloatingActionButton.extended(
-        icon: const Icon(Icons.bug_report_outlined, color: Colors.white),
-        label: const Text('Inject Share', style: TextStyle(color: Colors.white)),
-        backgroundColor: ShuttleTheme.neonPink,
-        onPressed: () {
-          final controller = TextEditingController();
-          showDialog(
-            context: context,
-            builder: (context) => AlertDialog(
-              backgroundColor: ShuttleTheme.surfaceContainerLowest,
-              title: Text('Inject Shared Text', style: ShuttleTheme.headlineSm),
-              content: TextField(
-                controller: controller,
-                maxLines: 6,
-                decoration: const InputDecoration(hintText: 'Paste schedule text here...'),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text('CANCEL', style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.neonTeal)),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: ShuttleTheme.neonPink),
-                  onPressed: () {
-                    final text = controller.text.trim();
-                    if (text.isNotEmpty) _handleSharedText(text);
-                    Navigator.of(context).pop();
-                  },
-                  child: Text('SEND', style: ShuttleTheme.bodyMd.copyWith(color: Colors.white)),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
       bottomNavigationBar: BottomNavBar(
         currentIndex: _currentTab,
         onTap: (index) {
@@ -448,7 +457,13 @@ class _MainViewState extends State<MainView> {
                   itemCount: sessionsInMonth.length,
                   separatorBuilder: (_, __) => const SizedBox(height: ShuttleTheme.sm),
                   itemBuilder: (context, idx) {
-                    return ScheduleCard(session: sessionsInMonth[idx]);
+                    return ScheduleCard(
+                      session: sessionsInMonth[idx],
+                      searchQuery: _searchQuery,
+                      onAddPendingPlayer: (playerName) {
+                        _addPendingPlayerToSession(sessionsInMonth[idx], playerName);
+                      },
+                    );
                   },
                 ),
                 const SizedBox(height: ShuttleTheme.sm),
@@ -558,10 +573,10 @@ class _MainViewState extends State<MainView> {
                 style: ShuttleTheme.headlineSm.copyWith(color: ShuttleTheme.onBackground),
               ),
               const SizedBox(height: 12),
-              if (_getDistinctPlayers().isEmpty)
-                Text('No roster loaded. Paste a schedule to see player listings.', style: ShuttleTheme.bodyMd)
+              if (_getDistinctConfirmedPlayers().isEmpty)
+                Text('No active roster loaded. Paste a schedule to see player listings.', style: ShuttleTheme.bodyMd)
               else
-                ..._getDistinctPlayers().map((player) {
+                ..._getDistinctConfirmedPlayers().map((player) {
                   final sessionCount = _sessions.where((s) => s.players.contains(player)).length;
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6.0),
@@ -600,6 +615,79 @@ class _MainViewState extends State<MainView> {
                               '$sessionCount ${sessionCount == 1 ? "session" : "sessions"}',
                               style: ShuttleTheme.bodySm.copyWith(
                                 color: ShuttleTheme.neonTeal, 
+                                fontWeight: FontWeight.w900,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+            ],
+          ),
+        ),
+        const SizedBox(height: ShuttleTheme.md),
+
+        // PENDING ROSTERS section
+        Container(
+          decoration: BoxDecoration(
+            color: ShuttleTheme.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+            border: Border.all(color: ShuttleTheme.neonYellow.withOpacity(0.2), width: 1.2),
+          ),
+          padding: const EdgeInsets.all(ShuttleTheme.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'PENDING ROSTERS',
+                style: ShuttleTheme.headlineSm.copyWith(color: ShuttleTheme.neonYellow),
+              ),
+              const SizedBox(height: 12),
+              if (_getDistinctPendingPlayers().isEmpty)
+                Text('No pending players loaded.', style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.5)))
+              else
+                ..._getDistinctPendingPlayers().map((player) {
+                  final sessionCount = _sessions.where((s) => s.pendingPlayers.contains(player)).length;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6.0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.person_outline, size: 18, color: ShuttleTheme.neonYellow),
+                            const SizedBox(width: 8),
+                            Text(
+                              player, 
+                              style: ShuttleTheme.bodyMd.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: ShuttleTheme.onBackground,
+                              ),
+                            ),
+                          ],
+                        ),
+                        InkWell(
+                          onTap: () {
+                            setState(() {
+                              _searchQuery = player;
+                              _currentTab = 0;
+                            });
+                          },
+                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusFull),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: ShuttleTheme.neonYellow.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusFull),
+                              border: Border.all(color: ShuttleTheme.neonYellow.withOpacity(0.3)),
+                            ),
+                            child: Text(
+                              '$sessionCount pending',
+                              style: ShuttleTheme.bodySm.copyWith(
+                                color: ShuttleTheme.neonYellow, 
                                 fontWeight: FontWeight.w900,
                                 fontSize: 10,
                               ),
