@@ -148,4 +148,29 @@ Pending: Noy, Noy + 1 (Robin)
     expect(sessions[0].pendingPlayers.contains('Noy'), true);
     expect(sessions[0].pendingPlayers.contains('Noy + 1 (Robin)'), true);
   });
+
+  test('ParserEngine weekday auto-calculation test', () {
+    const rawText1 = '''
+August 6, 8-10pm (2 courts), KFF
+1. Ryan
+2. Jun
+3. Kat
+CLOSED!
+''';
+    const rawText2 = '''
+Aug 13, 8-10pm (2 courts), KFF
+1. Ryan
+2. Jun
+3. Kat
+CLOSED!
+''';
+    final sessions1 = ParserEngine.parse(rawText1);
+    final sessions2 = ParserEngine.parse(rawText2);
+    
+    expect(sessions1.length, 1);
+    expect(sessions1[0].date, 'August 6, Thu');
+    
+    expect(sessions2.length, 1);
+    expect(sessions2[0].date, 'Aug 13, Thu');
+  });
 }

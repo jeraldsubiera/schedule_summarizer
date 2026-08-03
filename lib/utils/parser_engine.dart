@@ -278,7 +278,12 @@ class ParserEngine {
               final shortDay = dayMatch.group(1)!.substring(0, 3);
               date = '${dateCandidate.trim()}, ${shortDay[0].toUpperCase()}${shortDay.substring(1).toLowerCase()}';
             } else {
-              date = dateCandidate.trim();
+              final calculatedDay = _tryGetDayOfWeek(dateCandidate, rawMonth);
+              if (calculatedDay != null) {
+                date = '${dateCandidate.trim()}, $calculatedDay';
+              } else {
+                date = dateCandidate.trim();
+              }
             }
           }
         }
@@ -381,5 +386,45 @@ class ParserEngine {
       if (word.isEmpty) return word;
       return word[0].toUpperCase() + word.substring(1);
     }).join(' ');
+  }
+
+  static String? _tryGetDayOfWeek(String dateText, String rawMonth) {
+    final Map<String, int> monthMap = {
+      'JAN': 1, 'JANUARY': 1,
+      'FEB': 2, 'FEBRUARY': 2,
+      'MAR': 3, 'MARCH': 3,
+      'APR': 4, 'APRIL': 4,
+      'MAY': 5,
+      'JUN': 6, 'JUNE': 6,
+      'JUL': 7, 'JULY': 7,
+      'AUG': 8, 'AUGUST': 8,
+      'SEP': 9, 'SEPTEMBER': 9,
+      'OCT': 10, 'OCTOBER': 10,
+      'NOV': 11, 'NOVEMBER': 11,
+      'DEC': 12, 'DECEMBER': 12,
+    };
+
+    final monthKey = rawMonth.toUpperCase();
+    final monthInt = monthMap[monthKey];
+    if (monthInt == null) return null;
+
+    final dayRegex = RegExp(r'\b\d{1,2}\b');
+    final match = dayRegex.firstMatch(dateText);
+    if (match == null) return null;
+    final dayInt = int.tryParse(match.group(0)!);
+    if (dayInt == null || dayInt < 1 || dayInt > 31) return null;
+
+    final year = DateTime.now().year;
+
+    try {
+      final dateTime = DateTime(year, monthInt, dayInt);
+      if (dateTime.month == monthInt && dateTime.day == dayInt) {
+        final List<String> weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        return weekdays[dateTime.weekday - 1];
+      }
+    } catch (_) {
+      // Ignore conversion exceptions
+    }
+    return null;
   }
 }
