@@ -238,21 +238,7 @@ class _MainViewState extends State<MainView> {
     return players.toList()..sort();
   }
 
-  List<String> _getDistinctConfirmedPlayers() {
-    final Set<String> players = {};
-    for (var session in _sessions) {
-      players.addAll(session.players);
-    }
-    return players.toList()..sort();
-  }
 
-  List<String> _getDistinctPendingPlayers() {
-    final Set<String> players = {};
-    for (var session in _sessions) {
-      players.addAll(session.pendingPlayers);
-    }
-    return players.toList()..sort();
-  }
 
   List<BadmintonSession> _getFilteredSessions() {
     List<BadmintonSession> filtered = _sessions;
@@ -298,6 +284,11 @@ class _MainViewState extends State<MainView> {
     if (_rememberSchedule) {
       await prefs.setString(_prefPastedTextKey, _pastedText);
     }
+  }
+
+  Future<void> _markChangelogsAsSeen() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefChangeLogsSeenKey, true);
   }
 
   void _addRegularPlayerToSession(BadmintonSession session, int index, String playerName) async {
@@ -566,10 +557,14 @@ class _MainViewState extends State<MainView> {
       ),
       bottomNavigationBar: BottomNavBar(
         currentIndex: _currentTab,
-        showInfoBadge: !_changeLogsSeen,
+        showChangelogsBadge: !_changeLogsSeen,
         onTap: (index) {
           setState(() {
             _currentTab = index;
+            if (index == 1) {
+              _changeLogsSeen = true;
+              _markChangelogsAsSeen();
+            }
           });
         },
       ),
@@ -581,7 +576,7 @@ class _MainViewState extends State<MainView> {
       case 0:
         return _buildScheduleTab();
       case 1:
-        return _buildResultsTab();
+        return _buildChangelogsTab();
       case 2:
         return _buildInfoTab();
       default:
@@ -785,236 +780,77 @@ class _MainViewState extends State<MainView> {
     );
   }
 
-  Widget _buildResultsTab() {
+
+
+  Widget _buildChangelogsTab() {
     return ListView(
       padding: const EdgeInsets.all(ShuttleTheme.marginMobile),
       children: [
         Text(
-          'SLAY & ROSTER STATS',
+          'SYSTEM LOGS & CHRONICLES',
           style: ShuttleTheme.headlineMd.copyWith(color: ShuttleTheme.neonPink, fontWeight: FontWeight.w900),
         ),
-        const SizedBox(height: ShuttleTheme.sm),
-        Text(
-          'Track rosters and check session frequencies of your athletic crew.',
-          style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onSurfaceVariant),
-        ),
         const SizedBox(height: ShuttleTheme.md),
-
-        Row(
-          children: [
-            Expanded(
-              child: _buildStatCard(
-                icon: Icons.sports_handball_outlined,
-                title: 'Total Players',
-                value: _getDistinctPlayers().length.toString(),
-                color: ShuttleTheme.neonTeal,
-              ),
-            ),
-            const SizedBox(width: ShuttleTheme.sm),
-            Expanded(
-              child: _buildStatCard(
-                icon: Icons.calendar_month_outlined,
-                title: 'Sessions Booked',
-                value: _sessions.length.toString(),
-                color: ShuttleTheme.neonYellow,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: ShuttleTheme.md),
-
+        
         Container(
           decoration: BoxDecoration(
             color: ShuttleTheme.surfaceContainerLowest,
             borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-            border: Border.all(color: ShuttleTheme.neonPink.withOpacity(0.2), width: 1.2),
+            border: Border.all(color: ShuttleTheme.neonTeal.withOpacity(0.2), width: 1.2),
           ),
           padding: const EdgeInsets.all(ShuttleTheme.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'ROSTER FREQUENCIES',
-                style: ShuttleTheme.headlineSm.copyWith(color: ShuttleTheme.onBackground),
-              ),
-              const SizedBox(height: 12),
-              if (_getDistinctConfirmedPlayers().isEmpty)
-                Text('No active roster loaded. Paste a schedule to see player listings.', style: ShuttleTheme.bodyMd)
-              else
-                ..._getDistinctConfirmedPlayers().map((player) {
-                  final sessionCount = _sessions.where((s) => s.players.contains(player)).length;
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: _changeLogs.isEmpty
+              ? Text(
+                  'No system logs recorded.',
+                  style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.4)),
+                )
+              : ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _changeLogs.length,
+                  separatorBuilder: (context, index) => Divider(
+                    color: ShuttleTheme.neonTeal.withOpacity(0.15),
+                    height: 24,
+                  ),
+                  itemBuilder: (context, index) {
+                    final log = _changeLogs[index];
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Icon(Icons.person_outline, size: 18, color: ShuttleTheme.neonTeal),
-                            const SizedBox(width: 8),
                             Text(
-                              player, 
+                              log.title,
                               style: ShuttleTheme.bodyMd.copyWith(
+                                color: Colors.white,
                                 fontWeight: FontWeight.bold,
-                                color: ShuttleTheme.onBackground,
+                              ),
+                            ),
+                            Text(
+                              log.date,
+                              style: ShuttleTheme.labelCaps.copyWith(
+                                color: ShuttleTheme.neonYellow,
+                                fontSize: 8,
                               ),
                             ),
                           ],
                         ),
-                        InkWell(
-                          onTap: () {
-                            setState(() {
-                              _searchQuery = player;
-                              _currentTab = 0;
-                            });
-                          },
-                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusFull),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: ShuttleTheme.neonTeal.withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusFull),
-                              border: Border.all(color: ShuttleTheme.neonTeal.withOpacity(0.3)),
-                            ),
-                            child: Text(
-                              '$sessionCount ${sessionCount == 1 ? "session" : "sessions"}',
-                              style: ShuttleTheme.bodySm.copyWith(
-                                color: ShuttleTheme.neonTeal, 
-                                fontWeight: FontWeight.w900,
-                                fontSize: 10,
-                              ),
-                            ),
+                        const SizedBox(height: 6),
+                        Text(
+                          log.description,
+                          style: ShuttleTheme.bodySm.copyWith(
+                            color: ShuttleTheme.onBackground.withOpacity(0.7),
+                            height: 1.4,
                           ),
                         ),
                       ],
-                    ),
-                  );
-                }).toList(),
-            ],
-          ),
-        ),
-        const SizedBox(height: ShuttleTheme.md),
-
-        // PENDING ROSTERS section
-        Container(
-          decoration: BoxDecoration(
-            color: ShuttleTheme.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-            border: Border.all(color: ShuttleTheme.neonYellow.withOpacity(0.2), width: 1.2),
-          ),
-          padding: const EdgeInsets.all(ShuttleTheme.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'PENDING ROSTERS',
-                style: ShuttleTheme.headlineSm.copyWith(color: ShuttleTheme.neonYellow),
-              ),
-              const SizedBox(height: 12),
-              if (_getDistinctPendingPlayers().isEmpty)
-                Text('No pending players loaded.', style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.5)))
-              else
-                ..._getDistinctPendingPlayers().map((player) {
-                  final sessionCount = _sessions.where((s) => s.pendingPlayers.contains(player)).length;
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.person_outline, size: 18, color: ShuttleTheme.neonYellow),
-                            const SizedBox(width: 8),
-                            Text(
-                              player, 
-                              style: ShuttleTheme.bodyMd.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: ShuttleTheme.onBackground,
-                              ),
-                            ),
-                          ],
-                        ),
-                        InkWell(
-                          onTap: () {
-                            setState(() {
-                              _searchQuery = player;
-                              _currentTab = 0;
-                            });
-                          },
-                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusFull),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: ShuttleTheme.neonYellow.withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusFull),
-                              border: Border.all(color: ShuttleTheme.neonYellow.withOpacity(0.3)),
-                            ),
-                            child: Text(
-                              '$sessionCount pending',
-                              style: ShuttleTheme.bodySm.copyWith(
-                                color: ShuttleTheme.neonYellow, 
-                                fontWeight: FontWeight.w900,
-                                fontSize: 10,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }).toList(),
-            ],
-          ),
+                    );
+                  },
+                ),
         ),
         const SizedBox(height: 32),
       ],
-    );
-  }
-
-  Widget _buildStatCard({
-    required IconData icon,
-    required String title,
-    required String value,
-    required Color color,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: ShuttleTheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-        border: Border.all(color: color.withOpacity(0.3), width: 1.2),
-        boxShadow: [
-          BoxShadow(
-            color: color.withOpacity(0.05),
-            blurRadius: 8,
-          )
-        ],
-      ),
-      padding: const EdgeInsets.all(ShuttleTheme.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 28),
-          const SizedBox(height: 8),
-          Text(
-            title.toUpperCase(),
-            style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.onSurfaceVariant, fontSize: 9),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: ShuttleTheme.headlineLgMobile.copyWith(
-              color: color,
-              fontWeight: FontWeight.w900,
-              shadows: [
-                Shadow(
-                  color: color.withOpacity(0.5),
-                  blurRadius: 8,
-                )
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -1059,161 +895,8 @@ class _MainViewState extends State<MainView> {
           ),
         ),
         
-        const SizedBox(height: ShuttleTheme.lg),
-        
-        // Change Logs Button with Exclamation point Badge container
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              ElevatedButton.icon(
-                onPressed: _showChangeLogsDialog,
-                icon: const Icon(Icons.history, color: Colors.black, size: 18),
-                label: Text(
-                  'SYSTEM CHANGE LOGS',
-                  style: ShuttleTheme.labelCaps.copyWith(
-                    color: Colors.black,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: ShuttleTheme.neonYellow,
-                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-                  ),
-                  elevation: 4,
-                  shadowColor: ShuttleTheme.neonYellow.withOpacity(0.4),
-                ),
-              ),
-              if (!_changeLogsSeen)
-                Positioned(
-                  top: -6,
-                  right: -6,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: const BoxDecoration(
-                      color: ShuttleTheme.neonPink,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: ShuttleTheme.neonPink,
-                          blurRadius: 6,
-                          spreadRadius: 1,
-                        ),
-                      ],
-                    ),
-                    constraints: const BoxConstraints(
-                      minWidth: 18,
-                      minHeight: 18,
-                    ),
-                    child: const Center(
-                      child: Text(
-                        '!',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
         const SizedBox(height: 32),
       ],
-    );
-  }
-
-  void _showChangeLogsDialog() async {
-    setState(() {
-      _changeLogsSeen = true;
-    });
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_prefChangeLogsSeenKey, true);
-
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          backgroundColor: ShuttleTheme.surfaceContainerLowest,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-            side: const BorderSide(color: ShuttleTheme.neonYellow, width: 1.2),
-          ),
-          title: Row(
-            children: [
-              const Icon(Icons.history, color: ShuttleTheme.neonYellow),
-              const SizedBox(width: 8),
-              Text(
-                'SYSTEM CHRONICLES',
-                style: ShuttleTheme.headlineSm.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.w900),
-              ),
-            ],
-          ),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: ListView.separated(
-              shrinkWrap: true,
-              itemCount: _changeLogs.length,
-              separatorBuilder: (context, index) => Divider(
-                color: ShuttleTheme.neonYellow.withOpacity(0.15),
-                height: 24,
-              ),
-              itemBuilder: (context, index) {
-                final log = _changeLogs[index];
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          log.title,
-                          style: ShuttleTheme.bodyMd.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        Text(
-                          log.date,
-                          style: ShuttleTheme.labelCaps.copyWith(
-                            color: ShuttleTheme.neonYellow,
-                            fontSize: 8,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      log.description,
-                      style: ShuttleTheme.bodySm.copyWith(
-                        color: ShuttleTheme.onBackground.withOpacity(0.7),
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(
-                'CLOSE',
-                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonYellow, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        );
-      },
     );
   }
 

@@ -4,13 +4,13 @@ import '../theme.dart';
 class BottomNavBar extends StatelessWidget {
   final int currentIndex;
   final Function(int index) onTap;
-  final bool showInfoBadge;
+  final bool showChangelogsBadge;
 
   const BottomNavBar({
     Key? key,
     required this.currentIndex,
     required this.onTap,
-    this.showInfoBadge = false,
+    this.showChangelogsBadge = false,
   }) : super(key: key);
 
   @override
@@ -36,9 +36,9 @@ class BottomNavBar extends StatelessWidget {
             ),
             _buildNavItem(
               index: 1,
-              icon: Icons.list_alt_outlined,
-              activeIcon: Icons.list_alt,
-              label: 'Results',
+              icon: Icons.history_outlined,
+              activeIcon: Icons.history,
+              label: 'Changelogs',
             ),
             _buildNavItem(
               index: 2,
@@ -95,22 +95,35 @@ class BottomNavBar extends StatelessWidget {
                       : ShuttleTheme.secondary,
                   size: 24,
                 ),
-                if (index == 2 && showInfoBadge)
+                if (index == 1 && showChangelogsBadge)
                   Positioned(
-                    top: -2,
-                    right: -2,
+                    top: -6,
+                    right: -8,
                     child: Container(
-                      width: 8,
-                      height: 8,
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                       decoration: const BoxDecoration(
-                        color: ShuttleTheme.neonYellow,
+                        color: ShuttleTheme.neonPink,
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: ShuttleTheme.neonYellow,
+                            color: ShuttleTheme.neonPink,
                             blurRadius: 4,
                           ),
                         ],
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 14,
+                        minHeight: 14,
+                      ),
+                      child: const Center(
+                        child: Text(
+                          '!',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 8,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
                       ),
                     ),
                   ),
