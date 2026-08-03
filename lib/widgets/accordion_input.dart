@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
 
 class AccordionInput extends StatefulWidget {
@@ -186,10 +188,11 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
     );
   }
 
-  void _shareSchedule() {
+  Future<void> _shareSchedule() async {
     final text = _textController.text;
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
     if (text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      scaffoldMessenger.showSnackBar(
         SnackBar(
           content: Text(
             'Please paste a schedule first!',
@@ -201,14 +204,54 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
       );
       return;
     }
-    
+
     final box = context.findRenderObject() as RenderBox?;
-    SharePlus.instance.share(
-      ShareParams(
-        text: text,
-        sharePositionOrigin: box != null ? (box.localToGlobal(Offset.zero) & box.size) : null,
-      ),
-    );
+
+    // Try using share_plus first on mobile platforms
+    // On Web, navigator.share might not be supported or fail silently
+    // So on Web we can try it, but we can also detect if we should fallback to WhatsApp direct URL
+    if (kIsWeb) {
+      final whatsappUrl = Uri.parse("https://wa.me/?text=${Uri.encodeComponent(text)}");
+      if (await canLaunchUrl(whatsappUrl)) {
+        await launchUrl(whatsappUrl, mode: LaunchMode.externalApplication);
+      } else {
+        scaffoldMessenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              'Could not launch WhatsApp. Storing text in clipboard.',
+              style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+            ),
+            backgroundColor: ShuttleTheme.neonPink,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+        _copyScheduleToClipboard();
+      }
+      return;
+    }
+
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          text: text,
+          sharePositionOrigin: box != null ? (box.localToGlobal(Offset.zero) & box.size) : null,
+        ),
+      );
+    } catch (e) {
+      // Fallback for native devices if share_plus fails
+      final whatsappUrl = Uri.parse("whatsapp://send?text=${Uri.encodeComponent(text)}");
+      if (await canLaunchUrl(whatsappUrl)) {
+        await launchUrl(whatsappUrl, mode: LaunchMode.externalApplication);
+      } else {
+        // Try wa.me link as last resort
+        final webUrl = Uri.parse("https://wa.me/?text=${Uri.encodeComponent(text)}");
+        if (await canLaunchUrl(webUrl)) {
+          await launchUrl(webUrl, mode: LaunchMode.externalApplication);
+        } else {
+          _copyScheduleToClipboard();
+        }
+      }
+    }
   }
 
   @override
