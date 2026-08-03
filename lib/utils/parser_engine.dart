@@ -165,6 +165,7 @@ class ParserEngine {
             numberedLines.add(playerPart);
           } else {
             hasEmptyNumberedSlot = true;
+            numberedLines.add('');
           }
         } else {
           if (playerPart.isNotEmpty) {
@@ -198,9 +199,13 @@ class ParserEngine {
 
     if (numberedLines.isNotEmpty) {
       for (var playerPart in numberedLines) {
-        final cleaned = _capitalizeWords(playerPart);
-        if (cleaned.isNotEmpty) {
-          players.add(cleaned);
+        if (playerPart.isEmpty) {
+          players.add('');
+        } else {
+          final cleaned = _capitalizeWords(playerPart);
+          if (cleaned.isNotEmpty) {
+            players.add(cleaned);
+          }
         }
       }
     } else {
@@ -220,7 +225,16 @@ class ParserEngine {
       }
     }
 
-    players = players.toSet().toList(); // Remove duplicates
+    final seen = <String>{};
+    final List<String> uniquePlayers = [];
+    for (var p in players) {
+      if (p.isEmpty) {
+        uniquePlayers.add(p);
+      } else if (seen.add(p)) {
+        uniquePlayers.add(p);
+      }
+    }
+    players = uniquePlayers;
 
     if (pendingLines.isNotEmpty) {
       for (var playerPart in pendingLines) {
@@ -273,10 +287,10 @@ class ParserEngine {
           dateCandidate = dateCandidate.split(RegExp(r'[,|-]')).first.trim();
           
           if (dateCandidate.isNotEmpty) {
-            final dayMatch = RegExp(r'\b(sun|mon|tue|wed|thu|fri|sat|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b', caseSensitive: false).firstMatch(line);
+            final dayMatch = RegExp(r'\b(sun|mon|tue|tues|wed|weds|thu|thurs|fri|sat|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b', caseSensitive: false).firstMatch(line);
             if (dayMatch != null) {
-              final shortDay = dayMatch.group(1)!.substring(0, 3);
-              date = '${dateCandidate.trim()}, ${shortDay[0].toUpperCase()}${shortDay.substring(1).toLowerCase()}';
+              final formattedDay = _formatWeekdayName(dayMatch.group(1)!);
+              date = '${dateCandidate.trim()}, $formattedDay';
             } else {
               final calculatedDay = _tryGetDayOfWeek(dateCandidate, rawMonth);
               if (calculatedDay != null) {
@@ -300,7 +314,7 @@ class ParserEngine {
       if (date.isNotEmpty) {
         final dateBase = date.split(',').first;
         cleanedLine = cleanedLine.replaceAll(dateBase, '');
-        cleanedLine = cleanedLine.replaceAll(RegExp(r'\b(sun|mon|tue|wed|thu|fri|sat|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b', caseSensitive: false), '');
+        cleanedLine = cleanedLine.replaceAll(RegExp(r'\b(sun|mon|tue|tues|wed|weds|thu|thurs|fri|sat|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b', caseSensitive: false), '');
       }
 
       cleanedLine = cleanedLine.replaceAll(RegExp(r'[,;|\-()]'), ' ').trim();
@@ -333,11 +347,12 @@ class ParserEngine {
       }
     }
 
-    final bool isIncomplete = players.length < 4 || hasEmptyNumberedSlot;
+    final int activePlayerCount = players.where((p) => p.isNotEmpty).length;
+    final bool isIncomplete = activePlayerCount < 4 || hasEmptyNumberedSlot || players.any((p) => p.isEmpty);
 
     final int maxPlayers = maxSlotNumber > 0
         ? maxSlotNumber
-        : (isIncomplete ? 4 : players.length);
+        : (isIncomplete ? 4 : activePlayerCount);
 
     return BadmintonSession(
       date: _capitalizeWords(date),
@@ -419,12 +434,24 @@ class ParserEngine {
     try {
       final dateTime = DateTime(year, monthInt, dayInt);
       if (dateTime.month == monthInt && dateTime.day == dayInt) {
-        final List<String> weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        final List<String> weekdays = ['Mon', 'Tues', 'Wed', 'Thurs', 'Fri', 'Sat', 'Sun'];
         return weekdays[dateTime.weekday - 1];
       }
     } catch (_) {
       // Ignore conversion exceptions
     }
     return null;
+  }
+
+  static String _formatWeekdayName(String day) {
+    final lower = day.toLowerCase();
+    if (lower.startsWith('sun')) return 'Sun';
+    if (lower.startsWith('mon')) return 'Mon';
+    if (lower.startsWith('tue')) return 'Tues';
+    if (lower.startsWith('wed')) return 'Wed';
+    if (lower.startsWith('thu')) return 'Thurs';
+    if (lower.startsWith('fri')) return 'Fri';
+    if (lower.startsWith('sat')) return 'Sat';
+    return day;
   }
 }

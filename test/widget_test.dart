@@ -59,7 +59,8 @@ CLOSED!
 ''';
     final sessions = ParserEngine.parse(rawText);
     expect(sessions.length, 1);
-    expect(sessions[0].players.length, 6);
+    expect(sessions[0].players.length, 7);
+    expect(sessions[0].players.where((p) => p.isNotEmpty).length, 6);
     expect(sessions[0].isIncomplete, true);
     expect(sessions[0].maxPlayers, 7);
   });
@@ -81,7 +82,8 @@ CLOSED!
     final sessions = ParserEngine.parse(rawText);
     expect(sessions.length, 1);
     expect(sessions[0].location, 'Pek Kio CC');
-    expect(sessions[0].players.length, 6);
+    expect(sessions[0].players.length, 7);
+    expect(sessions[0].players.where((p) => p.isNotEmpty).length, 6);
     expect(sessions[0].maxPlayers, 7);
   });
 
@@ -106,7 +108,8 @@ CLOSED!
 ''';
     final sessions = ParserEngine.parse(rawText);
     expect(sessions.length, 1);
-    expect(sessions[0].players.length, 12);
+    expect(sessions[0].players.length, 14);
+    expect(sessions[0].players.where((p) => p.isNotEmpty).length, 12);
     expect(sessions[0].maxPlayers, 14);
   });
 
@@ -164,13 +167,74 @@ Aug 13, 8-10pm (2 courts), KFF
 3. Kat
 CLOSED!
 ''';
+    const rawText3 = '''
+Aug 6, Thurs, 8-10pm (2 courts), Pek Kio CC
+1. Ryan
+2. Jun
+3. Kat
+CLOSED!
+''';
     final sessions1 = ParserEngine.parse(rawText1);
     final sessions2 = ParserEngine.parse(rawText2);
+    final sessions3 = ParserEngine.parse(rawText3);
     
     expect(sessions1.length, 1);
-    expect(sessions1[0].date, 'August 6, Thu');
+    expect(sessions1[0].date, 'August 6, Thurs');
     
     expect(sessions2.length, 1);
-    expect(sessions2[0].date, 'Aug 13, Thu');
+    expect(sessions2[0].date, 'Aug 13, Thurs');
+
+    expect(sessions3.length, 1);
+    expect(sessions3[0].date, 'Aug 6, Thurs');
+    expect(sessions3[0].location, 'Pek Kio CC');
+  });
+
+  test('ParserEngine roster deletion and raw text block formatting test', () {
+    const rawText = '''
+Aug 6, Thurs, 8-10pm (2 courts), Pek Kio CC
+1. Ryan
+2. Jun
+3. Kat
+CLOSED!
+
+(Pending)
+1. Noy
+2. Robin
+''';
+
+    final sessions = ParserEngine.parse(rawText);
+    expect(sessions.length, 1);
+    
+    // Simulate removing "Jun" from regular roster (at index 1)
+    final regularPlayers = List<String>.from(sessions[0].players);
+    final idx = regularPlayers.indexOf('Jun');
+    expect(idx, 1);
+    regularPlayers[idx] = '';
+    
+    // Simulate removing "Noy" from pending roster (re-orders list)
+    final pendingPlayers = List<String>.from(sessions[0].pendingPlayers)..remove('Noy');
+    
+    final updatedSession = sessions[0].copyWith(
+      players: regularPlayers,
+      pendingPlayers: pendingPlayers,
+    );
+
+    final rawOutput = updatedSession.toRawTextBlock();
+    final expectedOutput = '''
+Aug 6, Thurs, 8-10pm (2 Courts), Pek Kio CC
+1.Ryan
+2.
+3.Kat
+CLOSED!
+
+(Pending)
+1.Robin
+''';
+    
+    // Normalize newlines for cross-platform matching
+    expect(
+      rawOutput.replaceAll('\r\n', '\n').trim(), 
+      expectedOutput.replaceAll('\r\n', '\n').trim()
+    );
   });
 }

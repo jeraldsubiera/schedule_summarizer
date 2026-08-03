@@ -6,12 +6,14 @@ class ScheduleCard extends StatefulWidget {
   final BadmintonSession session;
   final String searchQuery;
   final ValueChanged<String>? onAddPendingPlayer;
+  final Function(String playerName, bool isPending)? onRemovePlayer;
 
   const ScheduleCard({
     Key? key,
     required this.session,
     this.searchQuery = '',
     this.onAddPendingPlayer,
+    this.onRemovePlayer,
   }) : super(key: key);
 
   @override
@@ -20,6 +22,15 @@ class ScheduleCard extends StatefulWidget {
 
 class _ScheduleCardState extends State<ScheduleCard> {
   bool _isHovered = false;
+  String? _activeDeletePlayer;
+
+  @override
+  void didUpdateWidget(covariant ScheduleCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.session != oldWidget.session) {
+      _activeDeletePlayer = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -154,33 +165,74 @@ class _ScheduleCardState extends State<ScheduleCard> {
                           Wrap(
                             spacing: 4,
                             runSpacing: 4,
-                            children: session.players.map((player) {
+                            children: session.players.asMap().entries.map((entry) {
+                              final index = entry.key;
+                              final player = entry.value;
+                              final isEmpty = player.trim().isEmpty;
+                              final playerDisplay = isEmpty ? '${index + 1}. (Open)' : player;
+                              
                               final hasMatch = widget.searchQuery.isNotEmpty &&
+                                  !isEmpty &&
                                   player.toLowerCase().contains(widget.searchQuery.toLowerCase());
 
-                              return Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: hasMatch
-                                      ? ShuttleTheme.neonPink.withOpacity(0.2)
-                                      : ShuttleTheme.surfaceContainerLow,
-                                  borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                                  border: Border.all(
-                                    color: hasMatch
-                                        ? ShuttleTheme.neonPink.withOpacity(0.8)
-                                        : ShuttleTheme.outline.withOpacity(0.4),
-                                    width: 1.0,
+                              return GestureDetector(
+                                onLongPress: () {
+                                  if (!isEmpty) {
+                                    setState(() {
+                                      if (_activeDeletePlayer == player) {
+                                        _activeDeletePlayer = null;
+                                      } else {
+                                        _activeDeletePlayer = player;
+                                      }
+                                    });
+                                  }
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
                                   ),
-                                ),
-                                child: Text(
-                                  player,
-                                  style: ShuttleTheme.bodySm.copyWith(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: hasMatch ? Colors.white : ShuttleTheme.neonYellow,
+                                  decoration: BoxDecoration(
+                                    color: isEmpty
+                                        ? Colors.transparent
+                                        : (hasMatch
+                                            ? ShuttleTheme.neonPink.withOpacity(0.2)
+                                            : ShuttleTheme.surfaceContainerLow),
+                                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                    border: Border.all(
+                                      color: isEmpty
+                                          ? ShuttleTheme.outline.withOpacity(0.2)
+                                          : (hasMatch
+                                              ? ShuttleTheme.neonPink.withOpacity(0.8)
+                                              : ShuttleTheme.outline.withOpacity(0.4)),
+                                      width: 1.0,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        playerDisplay,
+                                        style: ShuttleTheme.bodySm.copyWith(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: isEmpty
+                                              ? ShuttleTheme.onBackground.withOpacity(0.3)
+                                              : (hasMatch ? Colors.white : ShuttleTheme.neonYellow),
+                                        ),
+                                      ),
+                                      if (_activeDeletePlayer == player && !isEmpty) ...[
+                                        const SizedBox(width: 4),
+                                        GestureDetector(
+                                          onTap: () => _confirmDeletePlayer(context, player, false),
+                                          child: const Icon(
+                                            Icons.cancel_outlined,
+                                            size: 12,
+                                            color: ShuttleTheme.neonPink,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ),
                               );
@@ -235,31 +287,58 @@ class _ScheduleCardState extends State<ScheduleCard> {
                               final hasMatch = widget.searchQuery.isNotEmpty &&
                                   player.toLowerCase().contains(widget.searchQuery.toLowerCase());
 
-                              return Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: hasMatch
-                                      ? ShuttleTheme.neonPink.withOpacity(0.2)
-                                      : ShuttleTheme.surfaceContainerLow.withOpacity(0.5),
-                                  borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                                  border: Border.all(
-                                    color: hasMatch
-                                        ? ShuttleTheme.neonPink.withOpacity(0.8)
-                                        : ShuttleTheme.outline.withOpacity(0.2),
-                                    width: 1.0,
+                              return GestureDetector(
+                                onLongPress: () {
+                                  setState(() {
+                                    if (_activeDeletePlayer == player) {
+                                      _activeDeletePlayer = null;
+                                    } else {
+                                      _activeDeletePlayer = player;
+                                    }
+                                  });
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
                                   ),
-                                ),
-                                child: Text(
-                                  player,
-                                  style: ShuttleTheme.bodySm.copyWith(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: hasMatch 
-                                        ? Colors.white 
-                                        : ShuttleTheme.onBackground.withOpacity(0.5),
+                                  decoration: BoxDecoration(
+                                    color: hasMatch
+                                        ? ShuttleTheme.neonPink.withOpacity(0.2)
+                                        : ShuttleTheme.surfaceContainerLow.withOpacity(0.5),
+                                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                    border: Border.all(
+                                      color: hasMatch
+                                          ? ShuttleTheme.neonPink.withOpacity(0.8)
+                                          : ShuttleTheme.outline.withOpacity(0.2),
+                                      width: 1.0,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        player,
+                                        style: ShuttleTheme.bodySm.copyWith(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: hasMatch 
+                                              ? Colors.white 
+                                              : ShuttleTheme.onBackground.withOpacity(0.5),
+                                        ),
+                                      ),
+                                      if (_activeDeletePlayer == player) ...[
+                                        const SizedBox(width: 4),
+                                        GestureDetector(
+                                          onTap: () => _confirmDeletePlayer(context, player, true),
+                                          child: const Icon(
+                                            Icons.cancel_outlined,
+                                            size: 12,
+                                            color: ShuttleTheme.neonPink,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ),
                               );
@@ -330,7 +409,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                           ),
                         ),
                         child: Text(
-                          '${session.players.length}/${session.maxPlayers > 0 ? session.maxPlayers : 4} PLAYERS',
+                          '${session.players.where((p) => p.isNotEmpty).length}/${session.maxPlayers > 0 ? session.maxPlayers : 4} PLAYERS',
                           style: ShuttleTheme.labelCaps.copyWith(
                             color: ShuttleTheme.neonTeal,
                             fontSize: 8,
@@ -425,6 +504,59 @@ class _ScheduleCardState extends State<ScheduleCard> {
               child: Text(
                 'ADD',
                 style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonYellow),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _confirmDeletePlayer(BuildContext context, String playerName, bool isPending) {
+    showDialog(
+      context: context,
+      builder: (BuildContext ctx) {
+        return AlertDialog(
+          backgroundColor: ShuttleTheme.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+            side: const BorderSide(color: ShuttleTheme.neonPink, width: 1),
+          ),
+          title: Text(
+            'Remove Player',
+            style: ShuttleTheme.headlineSm.copyWith(color: Colors.white),
+          ),
+          content: Text(
+            'Are you sure you want to remove $playerName from the ${isPending ? "pending" : "regular"} roster?',
+            style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(
+                'CANCEL',
+                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                setState(() {
+                  _activeDeletePlayer = null;
+                });
+                if (widget.onRemovePlayer != null) {
+                  widget.onRemovePlayer!(playerName, isPending);
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: ShuttleTheme.neonPink,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                ),
+              ),
+              child: Text(
+                'REMOVE',
+                style: ShuttleTheme.labelCaps.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
               ),
             ),
           ],

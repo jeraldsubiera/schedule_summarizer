@@ -26,6 +26,12 @@ class _MainViewState extends State<MainView> {
   bool _rememberSchedule = false;
   bool _filterIncompleteRoster = false;
 
+  String? _undoPlayerName;
+  String? _undoOldText;
+  int _undoCountdown = 10;
+  Timer? _undoTimer;
+  bool _showUndoBanner = false;
+
   static const String _prefSessionsKey = 'shuttle_sessions';
   static const String _prefPastedTextKey = 'shuttle_pasted_text';
   static const String _prefRememberKey = 'shuttle_remember';
@@ -63,6 +69,7 @@ class _MainViewState extends State<MainView> {
   @override
   void dispose() {
     _textIntentSub?.cancel();
+    _undoTimer?.cancel();
     super.dispose();
   }
 
@@ -240,6 +247,168 @@ class _MainViewState extends State<MainView> {
     }
   }
 
+  void _removePlayerFromSession(BadmintonSession session, String playerName, bool isPending) async {
+    final String oldText = _pastedText;
+
+    setState(() {
+      final index = _sessions.indexOf(session);
+      if (index == -1) return;
+
+      final currentSession = _sessions[index];
+      BadmintonSession updatedSession;
+
+      if (isPending) {
+        // Pending roster: remove and re-order (just remove from list)
+        final newPending = List<String>.from(currentSession.pendingPlayers)..remove(playerName);
+        updatedSession = currentSession.copyWith(pendingPlayers: newPending);
+      } else {
+        // Regular roster: replace name with empty string to keep numbering
+        final newPlayers = List<String>.from(currentSession.players);
+        final playerIndex = newPlayers.indexOf(playerName);
+        if (playerIndex != -1) {
+          newPlayers[playerIndex] = '';
+        }
+        updatedSession = currentSession.copyWith(players: newPlayers);
+      }
+
+      _sessions[index] = updatedSession;
+
+      // Rebuild the raw text block representation of the schedule
+      final buffer = StringBuffer();
+      for (int i = 0; i < _sessions.length; i++) {
+        buffer.write(_sessions[i].toRawTextBlock());
+        if (i < _sessions.length - 1) {
+          buffer.writeln();
+        }
+      }
+      _pastedText = buffer.toString();
+
+      // Configure Undo state
+      _undoPlayerName = playerName;
+      _undoOldText = oldText;
+      _undoCountdown = 10;
+      _showUndoBanner = true;
+    });
+
+    final prefs = await SharedPreferences.getInstance();
+    if (_rememberSchedule) {
+      await prefs.setString(_prefPastedTextKey, _pastedText);
+    }
+
+    // Start 10-second countdown timer
+    _undoTimer?.cancel();
+    _undoTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) return;
+      setState(() {
+        if (_undoCountdown > 1) {
+          _undoCountdown--;
+        } else {
+          _showUndoBanner = false;
+          _undoTimer?.cancel();
+        }
+      });
+    });
+  }
+
+  void _triggerUndo() {
+    if (_undoOldText != null) {
+      setState(() {
+        _pastedText = _undoOldText!;
+        _sessions = ParserEngine.parse(_undoOldText!);
+        _showUndoBanner = false;
+      });
+      _savePreferences();
+      _undoTimer?.cancel();
+    }
+  }
+
+  void _closeUndoBanner() {
+    setState(() {
+      _showUndoBanner = false;
+    });
+    _undoTimer?.cancel();
+  }
+
+  Widget _buildUndoBanner() {
+    if (!_showUndoBanner) return const SizedBox.shrink();
+
+    return Positioned(
+      bottom: 16.0,
+      left: 16.0,
+      right: 16.0,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+        decoration: BoxDecoration(
+          color: ShuttleTheme.surfaceBright.withOpacity(0.9),
+          borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+          border: Border.all(color: ShuttleTheme.neonPink, width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: ShuttleTheme.neonPink.withOpacity(0.3),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.delete_outline, color: ShuttleTheme.neonPink, size: 20),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Removed ${_undoPlayerName ?? "player"} from roster',
+                    style: ShuttleTheme.bodyMd.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Auto-closing in ${_undoCountdown}s...',
+                    style: ShuttleTheme.bodySm.copyWith(
+                      fontSize: 10,
+                      color: ShuttleTheme.onBackground.withOpacity(0.4),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: _triggerUndo,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                backgroundColor: ShuttleTheme.neonYellow.withOpacity(0.1),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                ),
+              ),
+              child: Text(
+                'UNDO',
+                style: ShuttleTheme.labelCaps.copyWith(
+                  color: ShuttleTheme.neonYellow,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 11,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              icon: const Icon(Icons.close, color: Colors.white70, size: 18),
+              onPressed: _closeUndoBanner,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Map<String, List<BadmintonSession>> _groupSessionsByMonth(List<BadmintonSession> filtered) {
     final Map<String, List<BadmintonSession>> groups = {};
     for (var session in filtered) {
@@ -305,7 +474,12 @@ class _MainViewState extends State<MainView> {
           ),
         ),
       ),
-      body: _buildBody(),
+      body: Stack(
+        children: [
+          _buildBody(),
+          _buildUndoBanner(),
+        ],
+      ),
       bottomNavigationBar: BottomNavBar(
         currentIndex: _currentTab,
         onTap: (index) {
@@ -462,6 +636,9 @@ class _MainViewState extends State<MainView> {
                       searchQuery: _searchQuery,
                       onAddPendingPlayer: (playerName) {
                         _addPendingPlayerToSession(sessionsInMonth[idx], playerName);
+                      },
+                      onRemovePlayer: (playerName, isPending) {
+                        _removePlayerFromSession(sessionsInMonth[idx], playerName, isPending);
                       },
                     );
                   },
