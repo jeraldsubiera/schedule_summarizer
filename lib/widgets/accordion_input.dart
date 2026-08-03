@@ -212,9 +212,14 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
     // So on Web we can try it, but we can also detect if we should fallback to WhatsApp direct URL
     if (kIsWeb) {
       final whatsappUrl = Uri.parse("https://wa.me/?text=${Uri.encodeComponent(text)}");
-      // Launch directly without awaiting canLaunchUrl first.
-      // iOS Safari blocks popups/redirections if there is an async gap (like await canLaunchUrl) before launchUrl.
-      await launchUrl(whatsappUrl, mode: LaunchMode.externalApplication);
+      // Launch directly in the current tab without awaiting.
+      // iOS Safari blocks new tabs/windows (LaunchMode.externalApplication) as popups unless they are triggered synchronously.
+      // Launching in '_self' navigates the current tab to WhatsApp's universal link, opening the WhatsApp app reliably.
+      launchUrl(
+        whatsappUrl,
+        mode: LaunchMode.platformDefault,
+        webOnlyWindowName: '_self',
+      );
       return;
     }
 
