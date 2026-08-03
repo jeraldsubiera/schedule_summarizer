@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
+import 'dart:convert';
 import '../utils/sharing.dart';
 import '../models/session_model.dart';
 import '../utils/parser_engine.dart';
@@ -35,6 +36,9 @@ class _MainViewState extends State<MainView> {
   static const String _prefSessionsKey = 'shuttle_sessions';
   static const String _prefPastedTextKey = 'shuttle_pasted_text';
   static const String _prefRememberKey = 'shuttle_remember';
+  static const String _prefChangeLogsKey = 'shuttle_change_logs';
+
+  List<ChangeLogEntry> _changeLogs = [];
 
   @override
   void initState() {
@@ -75,7 +79,51 @@ class _MainViewState extends State<MainView> {
 
   Future<void> _loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
+    
+    // Load or initialize change logs in local storage
+    final String? changeLogsJson = prefs.getString(_prefChangeLogsKey);
+    List<ChangeLogEntry> loadedLogs = [];
+    if (changeLogsJson == null) {
+      final defaultLogs = [
+        ChangeLogEntry(
+          date: '2026-08-03',
+          title: ' Roster Deletion & Re-ordering',
+          description: 'Added support for removing players from rosters via long-press. Regular roster slots remain vacant to preserve original indices, while pending roster slots are automatically renumbered.',
+        ),
+        ChangeLogEntry(
+          date: '2026-08-03',
+          title: ' Interactive Roster Additions',
+          description: 'Replaced the static INCOMPLETE badge with an interactive ADD PLAYER button. Tapping any vacant (Open) chip also allows adding player names directly to that specific index.',
+        ),
+        ChangeLogEntry(
+          date: '2026-08-03',
+          title: ' Roster Auto-Revalidation',
+          description: 'Updated session model copyWith to automatically recalculate incomplete status in real time. Updates instantly refresh the incomplete filtered screen.',
+        ),
+        ChangeLogEntry(
+          date: '2026-08-03',
+          title: ' Ticking 10s Undo Overlay',
+          description: 'Implemented a glowing Obsidian overlay with a real-time 10-second countdown for reversing deletions, complete with a manual close (X) dismissal button.',
+        ),
+        ChangeLogEntry(
+          date: '2026-08-03',
+          title: ' Touch Interception Fixes (iOS)',
+          description: 'Configured CSS touch callout overrides and Flutter disabled selection container wraps to disable browser text-selection magnifier hijacking on iOS physical devices.',
+        ),
+      ];
+      loadedLogs = defaultLogs;
+      await prefs.setString(_prefChangeLogsKey, jsonEncode(defaultLogs.map((e) => e.toJson()).toList()));
+    } else {
+      try {
+        final List<dynamic> decoded = jsonDecode(changeLogsJson);
+        loadedLogs = decoded.map((e) => ChangeLogEntry.fromJson(e)).toList();
+      } catch (_) {
+        loadedLogs = [];
+      }
+    }
+
     setState(() {
+      _changeLogs = loadedLogs;
       _rememberSchedule = prefs.getBool(_prefRememberKey) ?? false;
       if (_rememberSchedule) {
         _pastedText = prefs.getString(_prefPastedTextKey) ?? '';
@@ -1004,6 +1052,71 @@ class _MainViewState extends State<MainView> {
             ],
           ),
         ),
+        
+        const SizedBox(height: ShuttleTheme.md),
+        Text(
+          'SYSTEM LOGS & CHRONICLES',
+          style: ShuttleTheme.headlineMd.copyWith(color: ShuttleTheme.neonYellow, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: ShuttleTheme.md),
+        
+        Container(
+          decoration: BoxDecoration(
+            color: ShuttleTheme.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+            border: Border.all(color: ShuttleTheme.neonYellow.withOpacity(0.2), width: 1.2),
+          ),
+          padding: const EdgeInsets.all(ShuttleTheme.md),
+          child: _changeLogs.isEmpty
+              ? Text(
+                  'No system logs recorded.',
+                  style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.4)),
+                )
+              : ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _changeLogs.length,
+                  separatorBuilder: (context, index) => Divider(
+                    color: ShuttleTheme.neonYellow.withOpacity(0.15),
+                    height: 24,
+                  ),
+                  itemBuilder: (context, index) {
+                    final log = _changeLogs[index];
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              log.title,
+                              style: ShuttleTheme.bodyMd.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Text(
+                              log.date,
+                              style: ShuttleTheme.labelCaps.copyWith(
+                                color: ShuttleTheme.neonYellow,
+                                fontSize: 8,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          log.description,
+                          style: ShuttleTheme.bodySm.copyWith(
+                            color: ShuttleTheme.onBackground.withOpacity(0.7),
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+        ),
         const SizedBox(height: 32),
       ],
     );
@@ -1085,4 +1198,28 @@ class _MainViewState extends State<MainView> {
       },
     );
   }
+}
+
+class ChangeLogEntry {
+  final String date;
+  final String title;
+  final String description;
+
+  ChangeLogEntry({
+    required this.date,
+    required this.title,
+    required this.description,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'date': date,
+    'title': title,
+    'description': description,
+  };
+
+  factory ChangeLogEntry.fromJson(Map<String, dynamic> json) => ChangeLogEntry(
+    date: json['date'] as String,
+    title: json['title'] as String,
+    description: json['description'] as String,
+  );
 }
