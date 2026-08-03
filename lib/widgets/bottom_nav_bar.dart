@@ -4,11 +4,13 @@ import '../theme.dart';
 class BottomNavBar extends StatelessWidget {
   final int currentIndex;
   final Function(int index) onTap;
+  final bool showInfoBadge;
 
   const BottomNavBar({
     Key? key,
     required this.currentIndex,
     required this.onTap,
+    this.showInfoBadge = false,
   }) : super(key: key);
 
   @override
@@ -83,12 +85,36 @@ class BottomNavBar extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              isActive ? activeIcon : icon,
-              color: isActive 
-                  ? Colors.white 
-                  : ShuttleTheme.secondary,
-              size: 24,
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  isActive ? activeIcon : icon,
+                  color: isActive 
+                      ? Colors.white 
+                      : ShuttleTheme.secondary,
+                  size: 24,
+                ),
+                if (index == 2 && showInfoBadge)
+                  Positioned(
+                    top: -2,
+                    right: -2,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: ShuttleTheme.neonYellow,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: ShuttleTheme.neonYellow,
+                            blurRadius: 4,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 2),
             Text(

@@ -37,8 +37,10 @@ class _MainViewState extends State<MainView> {
   static const String _prefPastedTextKey = 'shuttle_pasted_text';
   static const String _prefRememberKey = 'shuttle_remember';
   static const String _prefChangeLogsKey = 'shuttle_change_logs';
+  static const String _prefChangeLogsSeenKey = 'shuttle_changelogs_seen';
 
   List<ChangeLogEntry> _changeLogs = [];
+  bool _changeLogsSeen = false;
 
   @override
   void initState() {
@@ -122,8 +124,11 @@ class _MainViewState extends State<MainView> {
       }
     }
 
+    final bool seen = prefs.getBool(_prefChangeLogsSeenKey) ?? false;
+
     setState(() {
       _changeLogs = loadedLogs;
+      _changeLogsSeen = seen;
       _rememberSchedule = prefs.getBool(_prefRememberKey) ?? false;
       if (_rememberSchedule) {
         _pastedText = prefs.getString(_prefPastedTextKey) ?? '';
@@ -561,6 +566,7 @@ class _MainViewState extends State<MainView> {
       ),
       bottomNavigationBar: BottomNavBar(
         currentIndex: _currentTab,
+        showInfoBadge: !_changeLogsSeen,
         onTap: (index) {
           setState(() {
             _currentTab = index;
@@ -1053,72 +1059,161 @@ class _MainViewState extends State<MainView> {
           ),
         ),
         
-        const SizedBox(height: ShuttleTheme.md),
-        Text(
-          'SYSTEM LOGS & CHRONICLES',
-          style: ShuttleTheme.headlineMd.copyWith(color: ShuttleTheme.neonYellow, fontWeight: FontWeight.w900),
-        ),
-        const SizedBox(height: ShuttleTheme.md),
+        const SizedBox(height: ShuttleTheme.lg),
         
-        Container(
-          decoration: BoxDecoration(
-            color: ShuttleTheme.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-            border: Border.all(color: ShuttleTheme.neonYellow.withOpacity(0.2), width: 1.2),
-          ),
-          padding: const EdgeInsets.all(ShuttleTheme.md),
-          child: _changeLogs.isEmpty
-              ? Text(
-                  'No system logs recorded.',
-                  style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.4)),
-                )
-              : ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _changeLogs.length,
-                  separatorBuilder: (context, index) => Divider(
-                    color: ShuttleTheme.neonYellow.withOpacity(0.15),
-                    height: 24,
+        // Change Logs Button with Exclamation point Badge container
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              ElevatedButton.icon(
+                onPressed: _showChangeLogsDialog,
+                icon: const Icon(Icons.history, color: Colors.black, size: 18),
+                label: Text(
+                  'SYSTEM CHANGE LOGS',
+                  style: ShuttleTheme.labelCaps.copyWith(
+                    color: Colors.black,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.8,
                   ),
-                  itemBuilder: (context, index) {
-                    final log = _changeLogs[index];
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              log.title,
-                              style: ShuttleTheme.bodyMd.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Text(
-                              log.date,
-                              style: ShuttleTheme.labelCaps.copyWith(
-                                color: ShuttleTheme.neonYellow,
-                                fontSize: 8,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          log.description,
-                          style: ShuttleTheme.bodySm.copyWith(
-                            color: ShuttleTheme.onBackground.withOpacity(0.7),
-                            height: 1.4,
-                          ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: ShuttleTheme.neonYellow,
+                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                  ),
+                  elevation: 4,
+                  shadowColor: ShuttleTheme.neonYellow.withOpacity(0.4),
+                ),
+              ),
+              if (!_changeLogsSeen)
+                Positioned(
+                  top: -6,
+                  right: -6,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: ShuttleTheme.neonPink,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: ShuttleTheme.neonPink,
+                          blurRadius: 6,
+                          spreadRadius: 1,
                         ),
                       ],
-                    );
-                  },
+                    ),
+                    constraints: const BoxConstraints(
+                      minWidth: 18,
+                      minHeight: 18,
+                    ),
+                    child: const Center(
+                      child: Text(
+                        '!',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
+            ],
+          ),
         ),
         const SizedBox(height: 32),
       ],
+    );
+  }
+
+  void _showChangeLogsDialog() async {
+    setState(() {
+      _changeLogsSeen = true;
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefChangeLogsSeenKey, true);
+
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          backgroundColor: ShuttleTheme.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+            side: const BorderSide(color: ShuttleTheme.neonYellow, width: 1.2),
+          ),
+          title: Row(
+            children: [
+              const Icon(Icons.history, color: ShuttleTheme.neonYellow),
+              const SizedBox(width: 8),
+              Text(
+                'SYSTEM CHRONICLES',
+                style: ShuttleTheme.headlineSm.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.w900),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView.separated(
+              shrinkWrap: true,
+              itemCount: _changeLogs.length,
+              separatorBuilder: (context, index) => Divider(
+                color: ShuttleTheme.neonYellow.withOpacity(0.15),
+                height: 24,
+              ),
+              itemBuilder: (context, index) {
+                final log = _changeLogs[index];
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          log.title,
+                          style: ShuttleTheme.bodyMd.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          log.date,
+                          style: ShuttleTheme.labelCaps.copyWith(
+                            color: ShuttleTheme.neonYellow,
+                            fontSize: 8,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      log.description,
+                      style: ShuttleTheme.bodySm.copyWith(
+                        color: ShuttleTheme.onBackground.withOpacity(0.7),
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(
+                'CLOSE',
+                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonYellow, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
