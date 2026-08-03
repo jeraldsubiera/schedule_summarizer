@@ -237,4 +237,40 @@ CLOSED!
       expectedOutput.replaceAll('\r\n', '\n').trim()
     );
   });
+
+  test('ParserEngine roster add player to vacant slot and raw formatting test', () {
+    const rawText = '''
+Aug 6, Thurs, 8-10pm (2 Courts), Pek Kio CC
+1.Ryan
+2.
+3.Kat
+CLOSED!
+''';
+
+    final sessions = ParserEngine.parse(rawText);
+    expect(sessions.length, 1);
+    expect(sessions[0].players[1], ''); // vacant slot
+    
+    // Simulate adding "Thomas" to vacant slot index 1
+    final regularPlayers = List<String>.from(sessions[0].players);
+    regularPlayers[1] = 'Thomas';
+    
+    final updatedSession = sessions[0].copyWith(
+      players: regularPlayers,
+    );
+
+    final rawOutput = updatedSession.toRawTextBlock();
+    final expectedOutput = '''
+Aug 6, Thurs, 8-10pm (2 Courts), Pek Kio CC
+1.Ryan
+2.Thomas
+3.Kat
+CLOSED!
+''';
+    
+    expect(
+      rawOutput.replaceAll('\r\n', '\n').trim(), 
+      expectedOutput.replaceAll('\r\n', '\n').trim()
+    );
+  });
 }

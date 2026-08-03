@@ -7,6 +7,7 @@ class ScheduleCard extends StatefulWidget {
   final String searchQuery;
   final ValueChanged<String>? onAddPendingPlayer;
   final Function(String playerName, bool isPending)? onRemovePlayer;
+  final Function(int index, String playerName)? onAddRegularPlayer;
 
   const ScheduleCard({
     Key? key,
@@ -14,6 +15,7 @@ class ScheduleCard extends StatefulWidget {
     this.searchQuery = '',
     this.onAddPendingPlayer,
     this.onRemovePlayer,
+    this.onAddRegularPlayer,
   }) : super(key: key);
 
   @override
@@ -175,7 +177,13 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                   !isEmpty &&
                                   player.toLowerCase().contains(widget.searchQuery.toLowerCase());
 
-                              return GestureDetector(
+                              return SelectionContainer.disabled(
+                                child: GestureDetector(
+                                onTap: () {
+                                  if (isEmpty) {
+                                    _showAddRegularPlayerDialog(context, targetIndex: index);
+                                  }
+                                },
                                 onLongPress: () {
                                   if (!isEmpty) {
                                     setState(() {
@@ -235,7 +243,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                     ],
                                   ),
                                 ),
-                              );
+                              ));
                             }).toList(),
                           ),
                         ],
@@ -287,7 +295,8 @@ class _ScheduleCardState extends State<ScheduleCard> {
                               final hasMatch = widget.searchQuery.isNotEmpty &&
                                   player.toLowerCase().contains(widget.searchQuery.toLowerCase());
 
-                              return GestureDetector(
+                              return SelectionContainer.disabled(
+                                child: GestureDetector(
                                 onLongPress: () {
                                   setState(() {
                                     if (_activeDeletePlayer == player) {
@@ -341,7 +350,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                     ],
                                   ),
                                 ),
-                              );
+                              ));
                             }).toList(),
                           )
                         else
@@ -419,25 +428,40 @@ class _ScheduleCardState extends State<ScheduleCard> {
                       ),
                       if (session.isIncomplete) ...[
                         const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: ShuttleTheme.neonYellow.withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                            border: Border.all(
-                              color: ShuttleTheme.neonYellow.withOpacity(0.6),
-                              width: 1.0,
+                        InkWell(
+                          onTap: () => _showAddRegularPlayerDialog(context),
+                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
                             ),
-                          ),
-                          child: Text(
-                            'INCOMPLETE',
-                            style: ShuttleTheme.labelCaps.copyWith(
-                              color: ShuttleTheme.neonYellow,
-                              fontSize: 8,
-                              fontWeight: FontWeight.w900,
+                            decoration: BoxDecoration(
+                              color: ShuttleTheme.neonYellow.withOpacity(0.15),
+                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                              border: Border.all(
+                                color: ShuttleTheme.neonYellow.withOpacity(0.6),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.add,
+                                  size: 10,
+                                  color: ShuttleTheme.neonYellow,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'ADD PLAYER',
+                                  style: ShuttleTheme.labelCaps.copyWith(
+                                    color: ShuttleTheme.neonYellow,
+                                    fontSize: 8,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -450,6 +474,68 @@ class _ScheduleCardState extends State<ScheduleCard> {
           ],
         ),
       ),
+    );
+  }
+
+  void _showAddRegularPlayerDialog(BuildContext context, {int? targetIndex}) {
+    final textController = TextEditingController();
+    final int selectedIndex = targetIndex ?? widget.session.players.indexWhere((p) => p.isEmpty);
+    if (selectedIndex == -1) return;
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          backgroundColor: ShuttleTheme.surfaceContainerLow,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+            side: const BorderSide(color: ShuttleTheme.neonYellow, width: 1.0),
+          ),
+          title: Text(
+            'Add Roster Player (Slot ${selectedIndex + 1})',
+            style: ShuttleTheme.headlineSm.copyWith(color: ShuttleTheme.onBackground),
+          ),
+          content: TextField(
+            controller: textController,
+            autofocus: true,
+            style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
+            decoration: InputDecoration(
+              hintText: 'Enter player name',
+              hintStyle: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.3)),
+              enabledBorder: const UnderlineInputBorder(
+                borderSide: BorderSide(color: ShuttleTheme.outline),
+              ),
+              focusedBorder: const UnderlineInputBorder(
+                borderSide: BorderSide(color: ShuttleTheme.neonYellow),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(
+                'CANCEL',
+                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.6)),
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                final name = textController.text.trim();
+                if (name.isNotEmpty) {
+                  if (widget.onAddRegularPlayer != null) {
+                    widget.onAddRegularPlayer!(selectedIndex, name);
+                  }
+                  Navigator.pop(ctx);
+                }
+              },
+              child: Text(
+                'ADD',
+                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonYellow, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 

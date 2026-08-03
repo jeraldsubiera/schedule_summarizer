@@ -247,6 +247,37 @@ class _MainViewState extends State<MainView> {
     }
   }
 
+  void _addRegularPlayerToSession(BadmintonSession session, int index, String playerName) async {
+    setState(() {
+      final indexInSessions = _sessions.indexOf(session);
+      if (indexInSessions == -1) return;
+
+      final currentSession = _sessions[indexInSessions];
+      final newPlayers = List<String>.from(currentSession.players);
+      
+      if (index >= 0 && index < newPlayers.length) {
+        newPlayers[index] = playerName;
+      }
+      
+      final updatedSession = currentSession.copyWith(players: newPlayers);
+      _sessions[indexInSessions] = updatedSession;
+      
+      final buffer = StringBuffer();
+      for (int i = 0; i < _sessions.length; i++) {
+        buffer.write(_sessions[i].toRawTextBlock());
+        if (i < _sessions.length - 1) {
+          buffer.writeln();
+        }
+      }
+      _pastedText = buffer.toString();
+    });
+
+    final prefs = await SharedPreferences.getInstance();
+    if (_rememberSchedule) {
+      await prefs.setString(_prefPastedTextKey, _pastedText);
+    }
+  }
+
   void _removePlayerFromSession(BadmintonSession session, String playerName, bool isPending) async {
     final String oldText = _pastedText;
 
@@ -639,6 +670,9 @@ class _MainViewState extends State<MainView> {
                       },
                       onRemovePlayer: (playerName, isPending) {
                         _removePlayerFromSession(sessionsInMonth[idx], playerName, isPending);
+                      },
+                      onAddRegularPlayer: (index, playerName) {
+                        _addRegularPlayerToSession(sessionsInMonth[idx], index, playerName);
                       },
                     );
                   },
