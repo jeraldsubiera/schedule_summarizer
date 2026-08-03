@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
+import '../utils/whatsapp_launcher.dart' as helper;
 
 class AccordionInput extends StatefulWidget {
   final Function(String text, bool remember) onProcess;
@@ -211,15 +212,8 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
     // On Web, navigator.share might not be supported or fail silently
     // So on Web we can try it, but we can also detect if we should fallback to WhatsApp direct URL
     if (kIsWeb) {
-      final whatsappUrl = Uri.parse("https://wa.me/?text=${Uri.encodeComponent(text)}");
-      // Launch directly in the current tab without awaiting.
-      // iOS Safari blocks new tabs/windows (LaunchMode.externalApplication) as popups unless they are triggered synchronously.
-      // Launching in '_self' navigates the current tab to WhatsApp's universal link, opening the WhatsApp app reliably.
-      launchUrl(
-        whatsappUrl,
-        mode: LaunchMode.platformDefault,
-        webOnlyWindowName: '_self',
-      );
+      // Launch directly in the current tab synchronously using JS location assignment to bypass Safari's popup blocker completely.
+      helper.launchWhatsApp(text);
       return;
     }
 
