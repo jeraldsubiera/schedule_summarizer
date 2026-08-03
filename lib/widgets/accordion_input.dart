@@ -212,21 +212,9 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
     // So on Web we can try it, but we can also detect if we should fallback to WhatsApp direct URL
     if (kIsWeb) {
       final whatsappUrl = Uri.parse("https://wa.me/?text=${Uri.encodeComponent(text)}");
-      if (await canLaunchUrl(whatsappUrl)) {
-        await launchUrl(whatsappUrl, mode: LaunchMode.externalApplication);
-      } else {
-        scaffoldMessenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              'Could not launch WhatsApp. Storing text in clipboard.',
-              style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
-            ),
-            backgroundColor: ShuttleTheme.neonPink,
-            duration: const Duration(seconds: 2),
-          ),
-        );
-        _copyScheduleToClipboard();
-      }
+      // Launch directly without awaiting canLaunchUrl first.
+      // iOS Safari blocks popups/redirections if there is an async gap (like await canLaunchUrl) before launchUrl.
+      await launchUrl(whatsappUrl, mode: LaunchMode.externalApplication);
       return;
     }
 
