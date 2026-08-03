@@ -273,4 +273,31 @@ CLOSED!
       expectedOutput.replaceAll('\r\n', '\n').trim()
     );
   });
+
+  test('ParserEngine roster copyWith revalidates isIncomplete status', () {
+    const rawText = '''
+Aug 6, Thurs, 8-10pm (2 Courts), Pek Kio CC
+1.Ryan
+2.
+3.Kat
+4.Jen
+CLOSED!
+''';
+
+    final sessions = ParserEngine.parse(rawText);
+    expect(sessions.length, 1);
+    expect(sessions[0].isIncomplete, true); // contains an empty slot
+
+    // Add player to make it complete
+    final completePlayers = List<String>.from(sessions[0].players);
+    completePlayers[1] = 'Thomas';
+    final completeSession = sessions[0].copyWith(players: completePlayers);
+    expect(completeSession.isIncomplete, false); // no empty slots, active count = 4
+
+    // Remove player to make it incomplete again
+    final incompletePlayers = List<String>.from(completeSession.players);
+    incompletePlayers[0] = '';
+    final incompleteSession = completeSession.copyWith(players: incompletePlayers);
+    expect(incompleteSession.isIncomplete, true); // has empty slot
+  });
 }

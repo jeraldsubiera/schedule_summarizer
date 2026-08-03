@@ -34,16 +34,24 @@ class BadmintonSession {
     bool? isIncomplete,
     int? maxPlayers,
   }) {
+    final newPlayers = players ?? this.players;
+    final activePlayerCount = newPlayers.where((p) => p.isNotEmpty).length;
+    final hasEmptySlot = newPlayers.any((p) => p.isEmpty);
+    
+    // Automatically revalidate incomplete status
+    final computedIsIncomplete = isIncomplete ?? (activePlayerCount < 4 || hasEmptySlot);
+    final computedMaxPlayers = maxPlayers ?? (computedIsIncomplete ? (newPlayers.length > 4 ? newPlayers.length : 4) : activePlayerCount);
+
     return BadmintonSession(
       date: date ?? this.date,
       time: time ?? this.time,
       location: location ?? this.location,
       court: court ?? this.court,
-      players: players ?? this.players,
+      players: newPlayers,
       pendingPlayers: pendingPlayers ?? this.pendingPlayers,
       month: month ?? this.month,
-      isIncomplete: isIncomplete ?? this.isIncomplete,
-      maxPlayers: maxPlayers ?? this.maxPlayers,
+      isIncomplete: computedIsIncomplete,
+      maxPlayers: computedMaxPlayers,
     );
   }
 
