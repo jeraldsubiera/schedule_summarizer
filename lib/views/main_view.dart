@@ -82,46 +82,53 @@ class _MainViewState extends State<MainView> {
   Future<void> _loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
     
-    // Load or initialize change logs in local storage
+    // Define the default logs with instructions
+    final defaultLogs = [
+      ChangeLogEntry(
+        date: '2026-08-03',
+        title: ' Roster Deletion & Re-ordering',
+        description: 'Added support for removing players from rosters via long-press.\n\n[INSTRUCTIONS]: Long-press on any player name chip in the schedule. A bin icon will appear; tap it to confirm deletion. Vacated regular slots are left blank to preserve indices, while pending slots automatically shift and re-index.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-03',
+        title: ' Interactive Roster Additions',
+        description: 'Replaced the static INCOMPLETE badge with an interactive ADD PLAYER button, and enabled vacant chip taps.\n\n[INSTRUCTIONS]: Tap the glowing "ADD PLAYER" button on any incomplete card, or tap directly on any vacant "(Open)" player chip to add a name.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-03',
+        title: ' Roster Auto-Revalidation',
+        description: 'Updated session model copyWith to automatically recalculate incomplete status in real time.\n\n[INSTRUCTIONS]: Once you add enough players to fill all vacant slots, the card status automatically revalidates and disappears from the incomplete filtered screen.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-03',
+        title: ' Ticking 10s Undo Overlay',
+        description: 'Implemented a glowing bottom overlay with a ticking 10s progress bar countdown.\n\n[INSTRUCTIONS]: After performing a deletion, tap "UNDO" in the glowing bottom banner to restore the player, or click "X" to dismiss the timer instantly.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-03',
+        title: ' Touch Interception Fixes (iOS)',
+        description: 'Configured CSS touch callout overrides and Flutter disabled selection container wraps.\n\n[INSTRUCTIONS]: Perform long-press events on physical iOS device screens without text-selection magnifier overlays hijacking your gestures.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-03',
+        title: ' Changelogs Tab Indicator',
+        description: 'Added a dedicated Changelogs tab in the navigation bar with notification badges.\n\n[INSTRUCTIONS]: Tapping the "Changelogs" tab icon automatically clears the pulsing neon-pink exclamation mark "!" badge indicator once the logs are seen.',
+      ),
+    ];
+
+    // Always keep it synced to local storage to ensure the logs are present and updated
+    await prefs.setString(_prefChangeLogsKey, jsonEncode(defaultLogs.map((e) => e.toJson()).toList()));
     final String? changeLogsJson = prefs.getString(_prefChangeLogsKey);
     List<ChangeLogEntry> loadedLogs = [];
-    if (changeLogsJson == null) {
-      final defaultLogs = [
-        ChangeLogEntry(
-          date: '2026-08-03',
-          title: ' Roster Deletion & Re-ordering',
-          description: 'Added support for removing players from rosters via long-press. Regular roster slots remain vacant to preserve original indices, while pending roster slots are automatically renumbered.',
-        ),
-        ChangeLogEntry(
-          date: '2026-08-03',
-          title: ' Interactive Roster Additions',
-          description: 'Replaced the static INCOMPLETE badge with an interactive ADD PLAYER button. Tapping any vacant (Open) chip also allows adding player names directly to that specific index.',
-        ),
-        ChangeLogEntry(
-          date: '2026-08-03',
-          title: ' Roster Auto-Revalidation',
-          description: 'Updated session model copyWith to automatically recalculate incomplete status in real time. Updates instantly refresh the incomplete filtered screen.',
-        ),
-        ChangeLogEntry(
-          date: '2026-08-03',
-          title: ' Ticking 10s Undo Overlay',
-          description: 'Implemented a glowing Obsidian overlay with a real-time 10-second countdown for reversing deletions, complete with a manual close (X) dismissal button.',
-        ),
-        ChangeLogEntry(
-          date: '2026-08-03',
-          title: ' Touch Interception Fixes (iOS)',
-          description: 'Configured CSS touch callout overrides and Flutter disabled selection container wraps to disable browser text-selection magnifier hijacking on iOS physical devices.',
-        ),
-      ];
-      loadedLogs = defaultLogs;
-      await prefs.setString(_prefChangeLogsKey, jsonEncode(defaultLogs.map((e) => e.toJson()).toList()));
-    } else {
+    if (changeLogsJson != null) {
       try {
         final List<dynamic> decoded = jsonDecode(changeLogsJson);
         loadedLogs = decoded.map((e) => ChangeLogEntry.fromJson(e)).toList();
       } catch (_) {
-        loadedLogs = [];
+        loadedLogs = defaultLogs;
       }
+    } else {
+      loadedLogs = defaultLogs;
     }
 
     final bool seen = prefs.getBool(_prefChangeLogsSeenKey) ?? false;
