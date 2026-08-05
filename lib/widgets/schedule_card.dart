@@ -214,7 +214,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                             GestureDetector(
                                               onTap: () => _confirmDeletePlayer(context, player, false),
                                               child: const Icon(
-                                                Icons.delete_outline,
+                                                Icons.close,
                                                 size: 14,
                                                 color: ShuttleTheme.neonPink,
                                               ),
@@ -311,7 +311,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                       GestureDetector(
                                         onTap: () => _confirmDeletePlayer(context, player, true),
                                         child: const Icon(
-                                          Icons.delete_outline,
+                                          Icons.close,
                                           size: 14,
                                           color: ShuttleTheme.neonPink,
                                         ),
