@@ -18,7 +18,7 @@ This skill automates the entire verification, changelog generation, commit, push
 
 3. **Commit & Push**:
    - Stage all modifications (`git add .`).
-   - Commit the changes with a meaningful message (`git commit -m "feat/style/fix: ..."`).
+   - Commit the changes with a meaningful message prefixed with an appropriate git emoji (e.g. `git commit -m "✨ feat: add new toaster notification"`, `git commit -m "🐛 fix: resolve layout overflow"`, `git commit -m "🎨 style: change roster delete icons"`, `git commit -m "📝 docs: update walkthrough"`).
    - Push to the main branch (`git push origin main`).
 
 4. **Production Build & Release (Requires User Confirmation)**:
