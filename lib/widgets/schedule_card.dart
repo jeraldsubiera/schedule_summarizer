@@ -221,8 +221,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                     children: [
                                       Text(
                                         playerDisplay,
-                                        style: ShuttleTheme.bodySm.copyWith(
-                                          fontSize: 10,
+                                        style: ShuttleTheme.bodyMd.copyWith(
                                           fontWeight: FontWeight.bold,
                                           color: isEmpty
                                               ? ShuttleTheme.onBackground.withOpacity(0.3)
@@ -235,7 +234,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                           onTap: () => _confirmDeletePlayer(context, player, false),
                                           child: const Icon(
                                             Icons.cancel_outlined,
-                                            size: 12,
+                                            size: 14,
                                             color: ShuttleTheme.neonPink,
                                           ),
                                         ),
@@ -328,8 +327,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                     children: [
                                       Text(
                                         player,
-                                        style: ShuttleTheme.bodySm.copyWith(
-                                          fontSize: 10,
+                                        style: ShuttleTheme.bodyMd.copyWith(
                                           fontWeight: FontWeight.bold,
                                           color: hasMatch 
                                               ? Colors.white 
@@ -342,7 +340,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                           onTap: () => _confirmDeletePlayer(context, player, true),
                                           child: const Icon(
                                             Icons.cancel_outlined,
-                                            size: 12,
+                                            size: 14,
                                             color: ShuttleTheme.neonPink,
                                           ),
                                         ),
