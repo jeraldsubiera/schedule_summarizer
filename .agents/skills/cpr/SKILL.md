@@ -21,7 +21,8 @@ This skill automates the entire verification, changelog generation, commit, push
    - Commit the changes with a meaningful message (`git commit -m "feat/style/fix: ..."`).
    - Push to the main branch (`git push origin main`).
 
-4. **Production Build & Release**:
-   - Build the production web bundle (`flutter build web`).
+4. **Production Build & Release (Requires User Confirmation)**:
+   - Ask the user for explicit confirmation before building and releasing (e.g. "Do you want to deploy the release now?").
+   - Once the user says to release, build the production web bundle (`flutter build web`).
    - Deploy the compiled artifacts to Firebase Hosting using `npx -y firebase-tools@latest deploy --only hosting`.
    - Provide the user with the final live deployment link.
