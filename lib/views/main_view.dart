@@ -860,13 +860,16 @@ class _MainViewState extends State<MainView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              log.title,
-                              style: ShuttleTheme.bodyMd.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
+                            Expanded(
+                              child: Text(
+                                log.title,
+                                style: ShuttleTheme.bodyMd.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 8),
                             Text(
                               log.date,
                               style: ShuttleTheme.labelCaps.copyWith(
