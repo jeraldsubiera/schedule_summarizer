@@ -53,6 +53,35 @@ class _MainViewState extends State<MainView> {
         _handleSharedText(Uri.decodeComponent(widget.initialSharedText));
       });
     }
+
+    // WhatsApp schedule toast reminder on load
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.info_outline, color: Colors.white, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Please get the latest schedule from the WhatsApp group!',
+                  style: ShuttleTheme.bodyMd.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          backgroundColor: ShuttleTheme.neonPink,
+          duration: const Duration(seconds: 4),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+          ),
+        ),
+      );
+    });
   }
 
   StreamSubscription<String>? _textIntentSub;
