@@ -85,6 +85,31 @@ class _MainViewState extends State<MainView> {
     // Define the default logs with instructions
     final defaultLogs = [
       ChangeLogEntry(
+        date: '2026-08-05',
+        title: ' App Title renamed to "Play Play Lah!"',
+        description: 'Renamed the application title to "Play Play Lah!" throughout systems, main AppBar, and philosophy descriptions.\n\n[INSTRUCTIONS]: Check the new branding header at the top of the main screen.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-05',
+        title: ' Dialog Share Button & Icons',
+        description: 'Added a native SHARE action button inside the schedule preview dialog, complete with visual icon indicators.\n\n[INSTRUCTIONS]: Click "Preview" under any parsed schedule block, then tap the yellow "SHARE" button inside the preview pop-up to share the text directly.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-05',
+        title: ' Numbered Column Pending Roster',
+        description: 'Formatted the pending roster in a single vertical numbered column. Aligned label typography and removed the header ADD button in favor of an inline (Open) chip.\n\n[INSTRUCTIONS]: Click on the numbered "(Open)" placeholder chip at the end of the pending list to add a name.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-05',
+        title: ' Permanent Roster Delete Buttons',
+        description: 'Replaced long-press deletion gestures with a permanent "X" icon next to confirmed players in both regular and pending lists.\n\n[INSTRUCTIONS]: Tap the red "X" next to any confirmed player\'s name chip to immediately prompt for removal.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-05',
+        title: ' Roster Numbered Columns & Equal Width Badges',
+        description: 'Formatted regular roster names in a numbered vertical column layout, and stretched the right-side Court, Player Count, and ADD buttons to a uniform 120px layout.\n\n[INSTRUCTIONS]: Regular names are now cleanly formatted vertically (e.g. 1. Player), and all right-side badge action targets share identical alignment widths.',
+      ),
+      ChangeLogEntry(
         date: '2026-08-03',
         title: ' Roster Deletion & Re-ordering',
         description: 'Added support for removing players from rosters via long-press.\n\n[INSTRUCTIONS]: Long-press on any player name chip in the schedule. A bin icon will appear; tap it to confirm deletion. Vacated regular slots are left blank to preserve indices, while pending slots automatically shift and re-index.',
@@ -116,22 +141,30 @@ class _MainViewState extends State<MainView> {
       ),
     ];
 
-    // Always keep it synced to local storage to ensure the logs are present and updated
-    await prefs.setString(_prefChangeLogsKey, jsonEncode(defaultLogs.map((e) => e.toJson()).toList()));
+    // Keep logs synced, and reset seen notification badge if log length has changed
     final String? changeLogsJson = prefs.getString(_prefChangeLogsKey);
-    List<ChangeLogEntry> loadedLogs = [];
+    bool forceResetSeen = false;
     if (changeLogsJson != null) {
       try {
         final List<dynamic> decoded = jsonDecode(changeLogsJson);
-        loadedLogs = decoded.map((e) => ChangeLogEntry.fromJson(e)).toList();
+        final tempLogs = decoded.map((e) => ChangeLogEntry.fromJson(e)).toList();
+        if (tempLogs.length != defaultLogs.length) {
+          forceResetSeen = true;
+        }
       } catch (_) {
-        loadedLogs = defaultLogs;
+        forceResetSeen = true;
       }
     } else {
-      loadedLogs = defaultLogs;
+      forceResetSeen = true;
     }
 
-    final bool seen = prefs.getBool(_prefChangeLogsSeenKey) ?? false;
+    await prefs.setString(_prefChangeLogsKey, jsonEncode(defaultLogs.map((e) => e.toJson()).toList()));
+    final List<ChangeLogEntry> loadedLogs = defaultLogs;
+
+    if (forceResetSeen) {
+      await prefs.setBool(_prefChangeLogsSeenKey, false);
+    }
+    final bool seen = forceResetSeen ? false : (prefs.getBool(_prefChangeLogsSeenKey) ?? false);
 
     setState(() {
       _changeLogs = loadedLogs;
