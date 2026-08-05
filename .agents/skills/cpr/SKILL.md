@@ -16,13 +16,14 @@ This skill automates the entire verification, changelog generation, commit, push
    - Run `flutter test` to ensure all 12+ unit and widget tests (including adding/deleting tests) compile and pass successfully.
    - Run `flutter analyze` to verify that there are no static analyzer warnings or compilation issues.
 
-3. **Commit & Push**:
-   - Stage all modifications (`git add .`).
+3. **Commit & Push (Requires User Confirmation)**:
+   - Ask the user for explicit confirmation before committing and pushing (e.g., "Do you want me to commit and push these changes now?").
+   - Once confirmed, stage all modifications (`git add .`).
    - Commit the changes with a meaningful message prefixed with an appropriate git emoji (e.g. `git commit -m "✨ feat: add new toaster notification"`, `git commit -m "🐛 fix: resolve layout overflow"`, `git commit -m "🎨 style: change roster delete icons"`, `git commit -m "📝 docs: update walkthrough"`).
    - Push to the main branch (`git push origin main`).
 
 4. **Production Build & Release (Requires User Confirmation)**:
-   - Ask the user for explicit confirmation before building and releasing (e.g. "Do you want to deploy the release now?").
-   - Once the user says to release, build the production web bundle (`flutter build web`).
+   - Ask the user for explicit confirmation before building and releasing (e.g., "Do you want to deploy the release now?").
+   - Once confirmed, build the production web bundle (`flutter build web`).
    - Deploy the compiled artifacts to Firebase Hosting using `npx -y firebase-tools@latest deploy --only hosting`.
    - Provide the user with the final live deployment link.
