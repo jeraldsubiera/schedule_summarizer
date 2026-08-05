@@ -42,6 +42,10 @@ class _MainViewState extends State<MainView> {
   List<ChangeLogEntry> _changeLogs = [];
   bool _changeLogsSeen = false;
 
+  bool _isLoggedIn = false;
+  String? _loggedInUser;
+  String? _loginProvider;
+
   @override
   void initState() {
     super.initState();
@@ -199,10 +203,16 @@ class _MainViewState extends State<MainView> {
       await prefs.setBool(_prefChangeLogsSeenKey, false);
     }
     final bool seen = forceResetSeen ? false : (prefs.getBool(_prefChangeLogsSeenKey) ?? false);
+    final bool isLoggedIn = prefs.getBool('is_logged_in') ?? false;
+    final String? loggedInUser = prefs.getString('logged_in_user');
+    final String? loginProvider = prefs.getString('login_provider');
 
     setState(() {
       _changeLogs = loadedLogs;
       _changeLogsSeen = seen;
+      _isLoggedIn = isLoggedIn;
+      _loggedInUser = loggedInUser;
+      _loginProvider = loginProvider;
       _rememberSchedule = prefs.getBool(_prefRememberKey) ?? false;
       if (_rememberSchedule) {
         _pastedText = prefs.getString(_prefPastedTextKey) ?? '';
@@ -1004,51 +1014,379 @@ class _MainViewState extends State<MainView> {
     );
   }
 
+  Color _getProviderColor(String? provider) {
+    switch (provider?.toLowerCase()) {
+      case 'google':
+        return ShuttleTheme.neonYellow;
+      case 'meta':
+        return const Color(0xFF1877F2);
+      case 'x':
+        return Colors.white;
+      case 'phone number':
+      case 'phone':
+        return ShuttleTheme.neonTeal;
+      default:
+        return ShuttleTheme.neonPink;
+    }
+  }
+
+  IconData _getProviderIcon(String? provider) {
+    switch (provider?.toLowerCase()) {
+      case 'google':
+        return Icons.g_mobiledata;
+      case 'meta':
+        return Icons.facebook;
+      case 'x':
+        return Icons.close;
+      case 'phone number':
+      case 'phone':
+        return Icons.phone_iphone;
+      default:
+        return Icons.person;
+    }
+  }
+
+  Widget _buildSSOButton({
+    required String provider,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+          border: Border.all(color: color.withOpacity(0.3), width: 1),
+          color: color.withOpacity(0.05),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: color, size: 20),
+            const SizedBox(width: 12),
+            Text(
+              'Sign in with $provider',
+              style: ShuttleTheme.bodyMd.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const Spacer(),
+            Icon(Icons.chevron_right, color: color, size: 16),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleMockLogin(String provider, String name) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('is_logged_in', true);
+    await prefs.setString('logged_in_user', name);
+    await prefs.setString('login_provider', provider);
+
+    setState(() {
+      _isLoggedIn = true;
+      _loggedInUser = name;
+      _loginProvider = provider;
+    });
+
+    if (mounted) Navigator.of(context).pop();
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Successfully signed in via $provider!'),
+        backgroundColor: ShuttleTheme.neonTeal,
+      ),
+    );
+  }
+
+  void _showPhoneLoginPrompt() {
+    Navigator.of(context).pop();
+
+    final phoneController = TextEditingController();
+    final codeController = TextEditingController();
+    bool codeSent = false;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setStateDialog) {
+            return AlertDialog(
+              backgroundColor: ShuttleTheme.surfaceContainerLowest,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+                side: const BorderSide(color: ShuttleTheme.neonTeal, width: 1.5),
+              ),
+              title: Text(
+                codeSent ? 'ENTER OTP CODE' : 'PHONE NUMBER SIGN IN',
+                style: ShuttleTheme.headlineSm.copyWith(
+                  color: ShuttleTheme.neonTeal,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (!codeSent) ...[
+                    Text(
+                      'Enter your phone number to receive a verification code.',
+                      style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: phoneController,
+                      keyboardType: TextInputType.phone,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        labelText: 'Phone Number',
+                        labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                        prefixText: '+65 ',
+                        prefixStyle: const TextStyle(color: Colors.white),
+                        enabledBorder: OutlineInputBorder(
+                          borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                        ),
+                        focusedBorder: const OutlineInputBorder(
+                          borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                        ),
+                      ),
+                    ),
+                  ] else ...[
+                    Text(
+                      'We sent a 6-digit code to +65 ${phoneController.text}.',
+                      style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: codeController,
+                      keyboardType: TextInputType.number,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        labelText: '6-digit Verification Code',
+                        labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                        enabledBorder: OutlineInputBorder(
+                          borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                        ),
+                        focusedBorder: const OutlineInputBorder(
+                          borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(
+                    'CANCEL',
+                    style: ShuttleTheme.bodyMd.copyWith(color: Colors.white54),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () {
+                    if (!codeSent) {
+                      if (phoneController.text.trim().isEmpty) return;
+                      setStateDialog(() {
+                        codeSent = true;
+                      });
+                    } else {
+                      if (codeController.text.trim().isEmpty) return;
+                      Navigator.of(context).pop();
+                      _handleMockLogin('Phone Number', '+65 ${phoneController.text}');
+                    }
+                  },
+                  child: Text(
+                    codeSent ? 'VERIFY' : 'SEND CODE',
+                    style: ShuttleTheme.bodyMd.copyWith(
+                      color: ShuttleTheme.neonTeal,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   void _showProfileDialog() {
     showDialog(
       context: context,
       builder: (context) {
-        return AlertDialog(
-          backgroundColor: ShuttleTheme.surfaceContainerLowest,
-          surfaceTintColor: ShuttleTheme.surfaceContainerLowest,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-            side: const BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
-          ),
-          title: Row(
-            children: [
-              const Icon(Icons.flash_on, color: ShuttleTheme.neonYellow, size: 28),
-              const SizedBox(width: 8),
-              Text(
-                'ATHLETE PROFILE', 
-                style: ShuttleTheme.headlineSm.copyWith(color: ShuttleTheme.neonPink, fontWeight: FontWeight.w900),
+        return StatefulBuilder(
+          builder: (context, setStateDialog) {
+            return AlertDialog(
+              backgroundColor: ShuttleTheme.surfaceContainerLowest,
+              surfaceTintColor: ShuttleTheme.surfaceContainerLowest,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+                side: BorderSide(
+                  color: _isLoggedIn ? _getProviderColor(_loginProvider) : ShuttleTheme.neonPink,
+                  width: 1.5,
+                ),
               ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'SLAY OR SASHAY AWAY!', 
-                style: ShuttleTheme.bodyMd.copyWith(fontWeight: FontWeight.w900, color: ShuttleTheme.neonTeal),
+              title: Row(
+                children: [
+                  Icon(
+                    _isLoggedIn ? Icons.verified_user : Icons.flash_on,
+                    color: _isLoggedIn ? _getProviderColor(_loginProvider) : ShuttleTheme.neonYellow,
+                    size: 28,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    _isLoggedIn ? 'ATHLETE DETAILS' : 'ATHLETE PROFILE',
+                    style: ShuttleTheme.headlineSm.copyWith(
+                      color: _isLoggedIn ? _getProviderColor(_loginProvider) : ShuttleTheme.neonPink,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Good luck, play hard, and check schedule listings to guarantee court slot bookings.',
-                style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(
-                'CLOSE',
-                style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.neonPink, fontWeight: FontWeight.w900),
-              ),
-            ),
-          ],
+              content: _isLoggedIn
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 72,
+                          height: 72,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: _getProviderColor(_loginProvider).withOpacity(0.15),
+                            border: Border.all(color: _getProviderColor(_loginProvider), width: 2),
+                            boxShadow: [
+                              BoxShadow(
+                                color: _getProviderColor(_loginProvider).withOpacity(0.3),
+                                blurRadius: 8,
+                                spreadRadius: 1,
+                              ),
+                            ],
+                          ),
+                          child: Center(
+                            child: Icon(
+                              _getProviderIcon(_loginProvider),
+                              color: _getProviderColor(_loginProvider),
+                              size: 36,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          _loggedInUser ?? '',
+                          style: ShuttleTheme.headlineSm.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Signed in via $_loginProvider',
+                          style: ShuttleTheme.bodySm.copyWith(
+                            color: ShuttleTheme.onBackground.withOpacity(0.5),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        const Divider(color: Colors.white10),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Good luck, play hard, and check schedule listings to guarantee court slot bookings.',
+                          textAlign: TextAlign.center,
+                          style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'OPTIONAL SIGN IN',
+                          style: ShuttleTheme.bodyMd.copyWith(fontWeight: FontWeight.w900, color: ShuttleTheme.neonTeal),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Sync your profile stats and easily reserve court slots with other local players.',
+                          style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.7)),
+                        ),
+                        const SizedBox(height: 16),
+                        _buildSSOButton(
+                          provider: 'Google',
+                          icon: Icons.g_mobiledata,
+                          color: ShuttleTheme.neonYellow,
+                          onTap: () => _handleMockLogin('Google', 'Google Athlete'),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildSSOButton(
+                          provider: 'Meta',
+                          icon: Icons.facebook,
+                          color: const Color(0xFF1877F2),
+                          onTap: () => _handleMockLogin('Meta', 'Meta Player'),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildSSOButton(
+                          provider: 'X',
+                          icon: Icons.close,
+                          color: Colors.white,
+                          onTap: () => _handleMockLogin('X', 'X Pro Athlete'),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildSSOButton(
+                          provider: 'Phone Number',
+                          icon: Icons.phone_iphone,
+                          color: ShuttleTheme.neonTeal,
+                          onTap: () => _showPhoneLoginPrompt(),
+                        ),
+                      ],
+                    ),
+              actions: [
+                if (_isLoggedIn)
+                  TextButton(
+                    onPressed: () async {
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.remove('is_logged_in');
+                      await prefs.remove('logged_in_user');
+                      await prefs.remove('login_provider');
+                      setState(() {
+                        _isLoggedIn = false;
+                        _loggedInUser = null;
+                        _loginProvider = null;
+                      });
+                      Navigator.of(context).pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Successfully logged out.'),
+                          backgroundColor: ShuttleTheme.neonPink,
+                        ),
+                      );
+                    },
+                    child: Text(
+                      'LOG OUT',
+                      style: ShuttleTheme.bodyMd.copyWith(
+                        color: ShuttleTheme.neonPink,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(
+                    'CLOSE',
+                    style: ShuttleTheme.bodyMd.copyWith(
+                      color: _isLoggedIn ? Colors.white70 : ShuttleTheme.neonPink,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         );
       },
     );
