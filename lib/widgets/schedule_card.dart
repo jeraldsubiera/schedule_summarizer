@@ -242,85 +242,93 @@ class _ScheduleCardState extends State<ScheduleCard> {
                           ],
                         ),
                         const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 4,
-                          runSpacing: 4,
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            ...session.pendingPlayers.map((player) {
+                            ...session.pendingPlayers.asMap().entries.map((entry) {
+                              final index = entry.key;
+                              final player = entry.value;
                               final hasMatch = widget.searchQuery.isNotEmpty &&
                                   player.toLowerCase().contains(widget.searchQuery.toLowerCase());
+                              final playerDisplay = '${index + 1}. $player';
 
-                              return SelectionContainer.disabled(
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: hasMatch
-                                        ? ShuttleTheme.neonPink.withOpacity(0.2)
-                                        : ShuttleTheme.surfaceContainerLow.withOpacity(0.5),
-                                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                                    border: Border.all(
-                                      color: hasMatch
-                                          ? ShuttleTheme.neonPink.withOpacity(0.8)
-                                          : ShuttleTheme.outline.withOpacity(0.2),
-                                      width: 1.0,
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: SelectionContainer.disabled(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
                                     ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        player,
-                                        style: ShuttleTheme.bodyMd.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                          color: hasMatch 
-                                              ? Colors.white 
-                                              : ShuttleTheme.onBackground.withOpacity(0.5),
-                                        ),
+                                    decoration: BoxDecoration(
+                                      color: hasMatch
+                                          ? ShuttleTheme.neonPink.withOpacity(0.2)
+                                          : ShuttleTheme.surfaceContainerLow.withOpacity(0.5),
+                                      borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                      border: Border.all(
+                                        color: hasMatch
+                                            ? ShuttleTheme.neonPink.withOpacity(0.8)
+                                            : ShuttleTheme.outline.withOpacity(0.2),
+                                        width: 1.0,
                                       ),
-                                      const SizedBox(width: 8),
-                                      GestureDetector(
-                                        onTap: () => _confirmDeletePlayer(context, player, true),
-                                        child: const Icon(
-                                          Icons.close,
-                                          size: 14,
-                                          color: ShuttleTheme.neonPink,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          playerDisplay,
+                                          style: ShuttleTheme.bodyMd.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                            color: hasMatch 
+                                                ? Colors.white 
+                                                : ShuttleTheme.onBackground.withOpacity(0.5),
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(width: 8),
+                                        GestureDetector(
+                                          onTap: () => _confirmDeletePlayer(context, player, true),
+                                          child: const Icon(
+                                            Icons.close,
+                                            size: 14,
+                                            color: ShuttleTheme.neonPink,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               );
                             }),
-                            SelectionContainer.disabled(
-                              child: GestureDetector(
-                                onTap: () => _showAddPendingPlayerDialog(context),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.transparent,
-                                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                                    border: Border.all(
-                                      color: ShuttleTheme.outline.withOpacity(0.2),
-                                      width: 1.0,
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: SelectionContainer.disabled(
+                                child: GestureDetector(
+                                  onTap: () => _showAddPendingPlayerDialog(context),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
                                     ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        '(Open)',
-                                        style: ShuttleTheme.bodyMd.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                          color: ShuttleTheme.onBackground.withOpacity(0.3),
-                                        ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.transparent,
+                                      borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                      border: Border.all(
+                                        color: ShuttleTheme.outline.withOpacity(0.2),
+                                        width: 1.0,
                                       ),
-                                    ],
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          '${session.pendingPlayers.length + 1}. (Open)',
+                                          style: ShuttleTheme.bodyMd.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                            color: ShuttleTheme.onBackground.withOpacity(0.3),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
