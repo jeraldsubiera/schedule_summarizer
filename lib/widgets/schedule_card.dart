@@ -24,15 +24,6 @@ class ScheduleCard extends StatefulWidget {
 
 class _ScheduleCardState extends State<ScheduleCard> {
   bool _isHovered = false;
-  String? _activeDeletePlayer;
-
-  @override
-  void didUpdateWidget(covariant ScheduleCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.session != oldWidget.session) {
-      _activeDeletePlayer = null;
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -185,17 +176,6 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                         _showAddRegularPlayerDialog(context, targetIndex: index);
                                       }
                                     },
-                                    onLongPress: () {
-                                      if (!isEmpty) {
-                                        setState(() {
-                                          if (_activeDeletePlayer == player) {
-                                            _activeDeletePlayer = null;
-                                          } else {
-                                            _activeDeletePlayer = player;
-                                          }
-                                        });
-                                      }
-                                    },
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 8,
@@ -229,12 +209,12 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                                   : (hasMatch ? Colors.white : ShuttleTheme.neonYellow),
                                             ),
                                           ),
-                                          if (_activeDeletePlayer == player && !isEmpty) ...[
-                                            const SizedBox(width: 4),
+                                          if (!isEmpty) ...[
+                                            const SizedBox(width: 8),
                                             GestureDetector(
                                               onTap: () => _confirmDeletePlayer(context, player, false),
                                               child: const Icon(
-                                                Icons.cancel_outlined,
+                                                Icons.delete_outline,
                                                 size: 14,
                                                 color: ShuttleTheme.neonPink,
                                               ),
@@ -298,16 +278,6 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                   player.toLowerCase().contains(widget.searchQuery.toLowerCase());
 
                               return SelectionContainer.disabled(
-                                child: GestureDetector(
-                                onLongPress: () {
-                                  setState(() {
-                                    if (_activeDeletePlayer == player) {
-                                      _activeDeletePlayer = null;
-                                    } else {
-                                      _activeDeletePlayer = player;
-                                    }
-                                  });
-                                },
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
@@ -337,21 +307,19 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                               : ShuttleTheme.onBackground.withOpacity(0.5),
                                         ),
                                       ),
-                                      if (_activeDeletePlayer == player) ...[
-                                        const SizedBox(width: 4),
-                                        GestureDetector(
-                                          onTap: () => _confirmDeletePlayer(context, player, true),
-                                          child: const Icon(
-                                            Icons.cancel_outlined,
-                                            size: 14,
-                                            color: ShuttleTheme.neonPink,
-                                          ),
+                                      const SizedBox(width: 8),
+                                      GestureDetector(
+                                        onTap: () => _confirmDeletePlayer(context, player, true),
+                                        child: const Icon(
+                                          Icons.delete_outline,
+                                          size: 14,
+                                          color: ShuttleTheme.neonPink,
                                         ),
-                                      ],
+                                      ),
                                     ],
                                   ),
                                 ),
-                              ));
+                              );
                             }).toList(),
                           )
                         else
@@ -632,9 +600,6 @@ class _ScheduleCardState extends State<ScheduleCard> {
             ElevatedButton(
               onPressed: () {
                 Navigator.of(ctx).pop();
-                setState(() {
-                  _activeDeletePlayer = null;
-                });
                 if (widget.onRemovePlayer != null) {
                   widget.onRemovePlayer!(playerName, isPending);
                 }
