@@ -14,7 +14,7 @@ class ShuttleSummaryApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final shared = Uri.base.queryParameters['shared'] ?? '';
     return MaterialApp(
-      title: 'ShuttleSummary - Badminton Schedule Summarizer',
+      title: 'Play Play Lah! - Badminton Schedule Summarizer',
       theme: ShuttleTheme.lightThemeData,
       debugShowCheckedModeBanner: false,
       home: ResponsiveFrameSelector(initialSharedText: shared),

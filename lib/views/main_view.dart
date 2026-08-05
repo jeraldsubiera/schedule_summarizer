@@ -532,7 +532,7 @@ class _MainViewState extends State<MainView> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      'ShuttleSummary',
+                      'Play Play Lah!',
                       style: ShuttleTheme.headlineMd.copyWith(
                         color: ShuttleTheme.onBackground,
                         fontWeight: FontWeight.w900,
@@ -896,7 +896,7 @@ class _MainViewState extends State<MainView> {
               _buildInfoSection(
                 icon: Icons.star_border,
                 title: 'Slay Philosophy',
-                desc: 'ShuttleSummary matches a high-energy sport-glow design. The Neon Pink, Cyan, and Volt Yellow accents provide absolute visual scan-path readability under intense court environments, ensuring you always know where and when you play.',
+                desc: 'Play Play Lah! matches a high-energy sport-glow design. The Neon Pink, Cyan, and Volt Yellow accents provide absolute visual scan-path readability under intense court environments, ensuring you always know where and when you play.',
               ),
             ],
           ),
