@@ -164,85 +164,88 @@ class _ScheduleCardState extends State<ScheduleCard> {
                         // Roster Display (Smart Enhancement)
                         if (session.players.isNotEmpty) ...[
                           const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 4,
-                            runSpacing: 4,
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: session.players.asMap().entries.map((entry) {
                               final index = entry.key;
                               final player = entry.value;
                               final isEmpty = player.trim().isEmpty;
-                              final playerDisplay = isEmpty ? '${index + 1}. (Open)' : player;
+                              final playerDisplay = '${index + 1}. ${isEmpty ? '(Open)' : player}';
                               
                               final hasMatch = widget.searchQuery.isNotEmpty &&
                                   !isEmpty &&
                                   player.toLowerCase().contains(widget.searchQuery.toLowerCase());
 
-                              return SelectionContainer.disabled(
-                                child: GestureDetector(
-                                onTap: () {
-                                  if (isEmpty) {
-                                    _showAddRegularPlayerDialog(context, targetIndex: index);
-                                  }
-                                },
-                                onLongPress: () {
-                                  if (!isEmpty) {
-                                    setState(() {
-                                      if (_activeDeletePlayer == player) {
-                                        _activeDeletePlayer = null;
-                                      } else {
-                                        _activeDeletePlayer = player;
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: SelectionContainer.disabled(
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      if (isEmpty) {
+                                        _showAddRegularPlayerDialog(context, targetIndex: index);
                                       }
-                                    });
-                                  }
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isEmpty
-                                        ? Colors.transparent
-                                        : (hasMatch
-                                            ? ShuttleTheme.neonPink.withOpacity(0.2)
-                                            : ShuttleTheme.surfaceContainerLow),
-                                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                                    border: Border.all(
-                                      color: isEmpty
-                                          ? ShuttleTheme.outline.withOpacity(0.2)
-                                          : (hasMatch
-                                              ? ShuttleTheme.neonPink.withOpacity(0.8)
-                                              : ShuttleTheme.outline.withOpacity(0.4)),
-                                      width: 1.0,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        playerDisplay,
-                                        style: ShuttleTheme.bodyMd.copyWith(
-                                          fontWeight: FontWeight.bold,
+                                    },
+                                    onLongPress: () {
+                                      if (!isEmpty) {
+                                        setState(() {
+                                          if (_activeDeletePlayer == player) {
+                                            _activeDeletePlayer = null;
+                                          } else {
+                                            _activeDeletePlayer = player;
+                                          }
+                                        });
+                                      }
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isEmpty
+                                            ? Colors.transparent
+                                            : (hasMatch
+                                                ? ShuttleTheme.neonPink.withOpacity(0.2)
+                                                : ShuttleTheme.surfaceContainerLow),
+                                        borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                        border: Border.all(
                                           color: isEmpty
-                                              ? ShuttleTheme.onBackground.withOpacity(0.3)
-                                              : (hasMatch ? Colors.white : ShuttleTheme.neonYellow),
+                                              ? ShuttleTheme.outline.withOpacity(0.2)
+                                              : (hasMatch
+                                                  ? ShuttleTheme.neonPink.withOpacity(0.8)
+                                                  : ShuttleTheme.outline.withOpacity(0.4)),
+                                          width: 1.0,
                                         ),
                                       ),
-                                      if (_activeDeletePlayer == player && !isEmpty) ...[
-                                        const SizedBox(width: 4),
-                                        GestureDetector(
-                                          onTap: () => _confirmDeletePlayer(context, player, false),
-                                          child: const Icon(
-                                            Icons.cancel_outlined,
-                                            size: 14,
-                                            color: ShuttleTheme.neonPink,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            playerDisplay,
+                                            style: ShuttleTheme.bodyMd.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                              color: isEmpty
+                                                  ? ShuttleTheme.onBackground.withOpacity(0.3)
+                                                  : (hasMatch ? Colors.white : ShuttleTheme.neonYellow),
+                                            ),
                                           ),
-                                        ),
-                                      ],
-                                    ],
+                                          if (_activeDeletePlayer == player && !isEmpty) ...[
+                                            const SizedBox(width: 4),
+                                            GestureDetector(
+                                              onTap: () => _confirmDeletePlayer(context, player, false),
+                                              child: const Icon(
+                                                Icons.cancel_outlined,
+                                                size: 14,
+                                                color: ShuttleTheme.neonPink,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ));
+                              );
                             }).toList(),
                           ),
                         ],
@@ -364,109 +367,113 @@ class _ScheduleCardState extends State<ScheduleCard> {
                     ),
                   ),
                   
-                  // Court & Status Badges
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: badgeColor,
-                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusFull),
-                          boxShadow: [
-                            BoxShadow(
-                              color: badgeColor.withOpacity(0.3),
-                              blurRadius: 6,
-                              offset: const Offset(0, 2),
-                            )
-                          ],
-                        ),
-                        child: _buildHighlightedText(
-                          text: session.court.toUpperCase(),
-                          query: widget.searchQuery,
-                          baseStyle: ShuttleTheme.labelCaps.copyWith(
-                            color: badgeTextColor,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
+                  // Court & Status Badges (Stretched to equal width)
+                  SizedBox(
+                    width: 120,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 6,
                           ),
-                          highlightStyle: ShuttleTheme.labelCaps.copyWith(
-                            color: badgeTextColor,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
-                            backgroundColor: badgeTextColor.withOpacity(0.25),
-                            decoration: TextDecoration.underline,
+                          decoration: BoxDecoration(
+                            color: badgeColor,
+                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                            boxShadow: [
+                              BoxShadow(
+                                color: badgeColor.withOpacity(0.3),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              )
+                            ],
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: ShuttleTheme.neonTeal.withOpacity(0.15),
-                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                          border: Border.all(
-                            color: ShuttleTheme.neonTeal.withOpacity(0.6),
-                            width: 1.0,
-                          ),
-                        ),
-                        child: Text(
-                          '${session.players.where((p) => p.isNotEmpty).length}/${session.maxPlayers > 0 ? session.maxPlayers : 4} PLAYERS',
-                          style: ShuttleTheme.labelCaps.copyWith(
-                            color: ShuttleTheme.neonTeal,
-                            fontSize: 8,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                      if (session.isIncomplete) ...[
-                        const SizedBox(height: 8),
-                        InkWell(
-                          onTap: () => _showAddRegularPlayerDialog(context),
-                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
+                          child: _buildHighlightedText(
+                            text: session.court.toUpperCase(),
+                            query: widget.searchQuery,
+                            baseStyle: ShuttleTheme.labelCaps.copyWith(
+                              color: badgeTextColor,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w900,
                             ),
-                            decoration: BoxDecoration(
-                              color: ShuttleTheme.neonYellow.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                              border: Border.all(
-                                color: ShuttleTheme.neonYellow.withOpacity(0.6),
-                                width: 1.0,
+                            highlightStyle: ShuttleTheme.labelCaps.copyWith(
+                              color: badgeTextColor,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w900,
+                              backgroundColor: badgeTextColor.withOpacity(0.25),
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: ShuttleTheme.neonTeal.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                            border: Border.all(
+                              color: ShuttleTheme.neonTeal.withOpacity(0.6),
+                              width: 1.0,
+                            ),
+                          ),
+                          child: Text(
+                            '${session.players.where((p) => p.isNotEmpty).length}/${session.maxPlayers > 0 ? session.maxPlayers : 4} PLAYERS',
+                            style: ShuttleTheme.labelCaps.copyWith(
+                              color: ShuttleTheme.neonTeal,
+                              fontSize: 8,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        if (session.isIncomplete) ...[
+                          const SizedBox(height: 8),
+                          InkWell(
+                            onTap: () => _showAddRegularPlayerDialog(context),
+                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                            child: Container(
+                              alignment: Alignment.center,
+                              padding: const EdgeInsets.symmetric(
+                                  vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: ShuttleTheme.neonYellow.withOpacity(0.15),
+                                borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                border: Border.all(
+                                  color: ShuttleTheme.neonYellow.withOpacity(0.6),
+                                  width: 1.0,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.add,
+                                    size: 10,
+                                    color: ShuttleTheme.neonYellow,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'ADD PLAYER',
+                                    style: ShuttleTheme.labelCaps.copyWith(
+                                      color: ShuttleTheme.neonYellow,
+                                      fontSize: 8,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.add,
-                                  size: 10,
-                                  color: ShuttleTheme.neonYellow,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  'ADD PLAYER',
-                                  style: ShuttleTheme.labelCaps.copyWith(
-                                    color: ShuttleTheme.neonYellow,
-                                    fontSize: 8,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ],
-                            ),
                           ),
-                        ),
                       ],
                     ],
                   ),
-                ],
+                ),
+              ],
               ),
             ),
           ],
