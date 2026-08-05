@@ -177,6 +177,16 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
           ),
           actions: [
             TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                _shareSchedule();
+              },
+              child: Text(
+                'SHARE',
+                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonYellow),
+              ),
+            ),
+            TextButton(
               onPressed: () => Navigator.pop(context),
               child: Text(
                 'CLOSE',
