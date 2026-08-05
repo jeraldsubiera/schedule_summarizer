@@ -1,0 +1,27 @@
+---
+name: cpr
+description: "Triggers the clog changelog workflow, runs automated widget and unit tests, and compiles + deploys the production release to Firebase Hosting after a successful commit and push."
+---
+
+# cpr Skill (Commit, Push, Release)
+
+This skill automates the entire verification, changelog generation, commit, push, and deployment release process.
+
+## Workflow
+
+1. **Invoke clog**:
+   - Perform the `clog` skill steps to extract today's git changes, format them as entries with instructions, append them to `defaultLogs` in `lib/views/main_view.dart`, and reset the changelog notification badge seen status.
+
+2. **Automated Verification & Testing**:
+   - Run `flutter test` to ensure all 12+ unit and widget tests (including adding/deleting tests) compile and pass successfully.
+   - Run `flutter analyze` to verify that there are no static analyzer warnings or compilation issues.
+
+3. **Commit & Push**:
+   - Stage all modifications (`git add .`).
+   - Commit the changes with a meaningful message (`git commit -m "feat/style/fix: ..."`).
+   - Push to the main branch (`git push origin main`).
+
+4. **Production Build & Release**:
+   - Build the production web bundle (`flutter build web`).
+   - Deploy the compiled artifacts to Firebase Hosting using `npx -y firebase-tools@latest deploy --only hosting`.
+   - Provide the user with the final live deployment link.

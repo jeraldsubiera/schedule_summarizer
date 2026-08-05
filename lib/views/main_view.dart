@@ -115,6 +115,11 @@ class _MainViewState extends State<MainView> {
     final defaultLogs = [
       ChangeLogEntry(
         date: '2026-08-05',
+        title: ' WhatsApp Schedule Load Notification',
+        description: 'Added a floating neon-pink toast reminder on page load informing the user to fetch the latest schedule from their WhatsApp group.\n\n[INSTRUCTIONS]: A floating toast notification automatically appears at the bottom of the screen upon initial app load.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-05',
         title: ' App Title renamed to "Play Play Lah!"',
         description: 'Renamed the application title to "Play Play Lah!" throughout systems, main AppBar, and philosophy descriptions.\n\n[INSTRUCTIONS]: Check the new branding header at the top of the main screen.',
       ),
