@@ -231,49 +231,22 @@ class _ScheduleCardState extends State<ScheduleCard> {
                         ],
                         const SizedBox(height: 10),
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
                               'PENDING ROSTER',
-                              style: ShuttleTheme.labelCaps.copyWith(
+                              style: ShuttleTheme.bodyMd.copyWith(
                                 color: ShuttleTheme.onBackground.withOpacity(0.4),
-                                fontSize: 8,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                            InkWell(
-                              onTap: () => _showAddPendingPlayerDialog(context),
-                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.add,
-                                      size: 10,
-                                      color: ShuttleTheme.neonYellow,
-                                    ),
-                                    const SizedBox(width: 2),
-                                    Text(
-                                      'ADD',
-                                      style: ShuttleTheme.labelCaps.copyWith(
-                                        color: ShuttleTheme.neonYellow,
-                                        fontSize: 8,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 4),
-                        if (session.pendingPlayers.isNotEmpty)
-                          Wrap(
-                            spacing: 4,
-                            runSpacing: 4,
-                            children: session.pendingPlayers.map((player) {
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            ...session.pendingPlayers.map((player) {
                               final hasMatch = widget.searchQuery.isNotEmpty &&
                                   player.toLowerCase().contains(widget.searchQuery.toLowerCase());
 
@@ -320,17 +293,40 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                   ),
                                 ),
                               );
-                            }).toList(),
-                          )
-                        else
-                          Text(
-                            'No pending players',
-                            style: ShuttleTheme.bodySm.copyWith(
-                              fontSize: 9,
-                              color: ShuttleTheme.onBackground.withOpacity(0.3),
-                              fontStyle: FontStyle.italic,
+                            }),
+                            SelectionContainer.disabled(
+                              child: GestureDetector(
+                                onTap: () => _showAddPendingPlayerDialog(context),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.transparent,
+                                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                    border: Border.all(
+                                      color: ShuttleTheme.outline.withOpacity(0.2),
+                                      width: 1.0,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        '(Open)',
+                                        style: ShuttleTheme.bodyMd.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                          color: ShuttleTheme.onBackground.withOpacity(0.3),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
