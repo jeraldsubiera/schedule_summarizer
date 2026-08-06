@@ -46,6 +46,52 @@
   </style>
   <title>ShuttleSummary - Badminton Schedule Summarizer</title>
   <link rel="manifest" href="manifest.json">
+  
+  <!-- Google Identity Services -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script>
+    window.googleSignInHelper = {
+      initialize: function(clientId, callback) {
+        if (typeof google === 'undefined') {
+          console.warn("Google GSI script not loaded yet.");
+          return;
+        }
+        google.accounts.id.initialize({
+          client_id: clientId,
+          callback: function(response) {
+            try {
+              const base64Url = response.credential.split('.')[1];
+              const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+              const jsonPayload = decodeURIComponent(atob(base64).split('').map(function(c) {
+                return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+              }).join(''));
+              const payload = JSON.parse(jsonPayload);
+              
+              callback({
+                email: payload.email || '',
+                name: payload.name || '',
+                picture: payload.picture || '',
+                id: payload.sub || ''
+              });
+            } catch (e) {
+              console.error("JWT decoding failed", e);
+            }
+          }
+        });
+      },
+      renderButton: function(containerId) {
+        if (typeof google === 'undefined') return;
+        const container = document.getElementById(containerId);
+        if (container) {
+          google.accounts.id.renderButton(container, {
+            theme: "filled_blue",
+            size: "large",
+            width: 280
+          });
+        }
+      }
+    };
+  </script>
 </head>
 <body>
   <script src="flutter_bootstrap.js" async></script>

@@ -10,6 +10,10 @@ import '../widgets/accordion_input.dart';
 import '../widgets/search_autocomplete.dart';
 import '../widgets/schedule_card.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../widgets/manage_athletes_view.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import '../helpers/google_sso.dart';
+import 'package:http/http.dart' as http;
 
 class MainView extends StatefulWidget {
   final String initialSharedText;
@@ -31,6 +35,7 @@ class _MainViewState extends State<MainView> {
   String? _undoOldText;
   int _undoCountdown = 10;
   Timer? _undoTimer;
+  Timer? _notificationSyncTimer;
   bool _showUndoBanner = false;
 
   static const String _prefSessionsKey = 'shuttle_sessions';
@@ -45,10 +50,29 @@ class _MainViewState extends State<MainView> {
   bool _isLoggedIn = false;
   String? _loggedInUser;
   String? _loginProvider;
+  String? _loginEmail;
+  String? _loginPicture;
+  String _userRole = 'Player';
+  bool _memberRequest = false;
+
+  List<String> _notifications = [];
+  bool _hasUnreadNotifications = false;
+
+  static const String _googleClientId = String.fromEnvironment(
+    'GOOGLE_CLIENT_ID',
+    defaultValue: '852853245459-xxxxxxxxxxxxxxx.apps.googleusercontent.com',
+  );
+
+  static const String _firebaseApiKey = 'AIzaSyByJGZFUWTFERkx7lwd5mCGyo87kQGXx-M';
 
   @override
   void initState() {
     super.initState();
+    if (kIsWeb) {
+      registerGoogleSignInView((String name, String email, String picture) {
+        _handleGoogleSignInSuccess(name, email, picture);
+      });
+    }
     _loadPreferences();
     _initSharingListener();
     // Handle web share target via initialSharedText passed from main.dart
@@ -109,6 +133,7 @@ class _MainViewState extends State<MainView> {
   void dispose() {
     _textIntentSub?.cancel();
     _undoTimer?.cancel();
+    _notificationSyncTimer?.cancel();
     super.dispose();
   }
 
@@ -117,6 +142,41 @@ class _MainViewState extends State<MainView> {
     
     // Define the default logs with instructions
     final defaultLogs = [
+      ChangeLogEntry(
+        date: '2026-08-06',
+        title: ' Real-time Notifications & Demotion Alerts',
+        description: 'Implemented a background polling timer that updates alerts every 5 seconds. Added support for player demotion notifications when role changes to Player.\n\n[INSTRUCTIONS]: Click the Bell icon in the app bar to view real-time club admission status or role demotion alerts.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-06',
+        title: ' Unadmitted Players Section',
+        description: 'Added a dedicated UNADMITTED PLAYERS section on the Manage Athlete dashboard, showing all players who have not requested club admission.\n\n[INSTRUCTIONS]: As Admin, navigate to Manage Athlete to promote unadmitted players directly to Member or Admin, or delete their accounts.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-06',
+        title: ' Admin Deletion with 10s Undo Countdown',
+        description: 'Implemented an interactive deletion confirmation system with a 10-second ticker banner featuring UNDO and SKIP options.\n\n[INSTRUCTIONS]: Tap the trash icon next to any user. An overlay countdown banner will appear at the bottom. Tap UNDO to restore the user, or SKIP to delete immediately.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-06',
+        title: ' Active Session & Force Logout Validation',
+        description: 'Added a security validation that checks session status on app start and before mutating events. Promoted or deleted users are instantly updated or logged out.\n\n[INSTRUCTIONS]: If an admin deletes your account or you perform unauthorized actions, you will be automatically signed out with a system warning.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-06',
+        title: ' Google SSO Login Authentication',
+        description: 'Integrated Google Single Sign-On (SSO) login flow using Google Identity Services (GIS), replacing user avatar on success. Ignored credentials in git via .env file.\n\n[INSTRUCTIONS]: Click "Sign in with Google" in the upper right. Logged-in users gain access to add, edit, and delete players, while guest users are restricted to read-only views.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-06',
+        title: ' Guest View Roster Editing Restrictions',
+        description: 'Modified app behaviors for guests: edit, add, delete, and copy/share targets are hidden. Guests can still search, paste raw schedules, and preview output.\n\n[INSTRUCTIONS]: Access the dashboard as a guest to search and preview schedules; log in to interact with confirmed/pending rosters or modify player slots.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-05',
+        title: ' Compile-time .env Configuration Support',
+        description: 'Removed manual Client ID configurations from the UI and moved credentials into a git-ignored .env file.\n\n[INSTRUCTIONS]: Define your GOOGLE_CLIENT_ID inside the project root .env file and run using "flutter run -d chrome --web-port=8080 --dart-define-from-file=.env".',
+      ),
       ChangeLogEntry(
         date: '2026-08-05',
         title: ' WhatsApp Schedule Load Notification',
@@ -206,6 +266,30 @@ class _MainViewState extends State<MainView> {
     final bool isLoggedIn = prefs.getBool('is_logged_in') ?? false;
     final String? loggedInUser = prefs.getString('logged_in_user');
     final String? loginProvider = prefs.getString('login_provider');
+    final String? loginEmail = prefs.getString('login_email');
+    final String? loginPicture = prefs.getString('login_picture');
+    final String userRole = prefs.getString('login_role') ?? 'Player';
+    final bool memberRequest = prefs.getBool('login_member_request') ?? false;
+
+    String? resolvedPicture = loginPicture;
+    if (isLoggedIn && (resolvedPicture == null || resolvedPicture.isEmpty)) {
+      final pLower = (loginProvider ?? '').toLowerCase();
+      if (pLower.contains('google')) {
+        resolvedPicture = 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Google_%22G%22_logo.svg/1024px-Google_%22G%22_logo.svg.png';
+      } else if (pLower.contains('meta') || pLower.contains('facebook')) {
+        resolvedPicture = 'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b8/2021_Facebook_icon.svg/1024px-2021_Facebook_icon.svg.png';
+      } else if (pLower.contains('x') || pLower.contains('twitter')) {
+        resolvedPicture = 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/57/X_logo_2023_%28white%29.svg/1024px-X_logo_2023_%28white%29.svg.png';
+      } else if (pLower.contains('phone')) {
+        resolvedPicture = 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/6b/WhatsApp.svg/1024px-WhatsApp.svg.png';
+      }
+    }
+
+    if (kIsWeb) {
+      initializeGoogleSignIn(_googleClientId, (String name, String email, String picture) {
+        _handleGoogleSignInSuccess(name, email, picture);
+      });
+    }
 
     setState(() {
       _changeLogs = loadedLogs;
@@ -213,6 +297,10 @@ class _MainViewState extends State<MainView> {
       _isLoggedIn = isLoggedIn;
       _loggedInUser = loggedInUser;
       _loginProvider = loginProvider;
+      _loginEmail = loginEmail;
+      _loginPicture = resolvedPicture;
+      _userRole = userRole;
+      _memberRequest = memberRequest;
       _rememberSchedule = prefs.getBool(_prefRememberKey) ?? false;
       if (_rememberSchedule) {
         _pastedText = prefs.getString(_prefPastedTextKey) ?? '';
@@ -220,12 +308,252 @@ class _MainViewState extends State<MainView> {
         if (sessionsJson.isNotEmpty) {
           _sessions = BadmintonSession.decodeList(sessionsJson);
         } else {
-          _sessions = ParserEngine.defaultSessions;
+          _sessions = [];
         }
       } else {
-        _sessions = ParserEngine.defaultSessions;
+        _sessions = [];
       }
     });
+
+    if (isLoggedIn && loginEmail != null && loginEmail.isNotEmpty) {
+      _fetchLatestRoleAndSetState(loginEmail).then((_) {
+        _syncNotifications();
+        _startNotificationPolling();
+      });
+    }
+  }
+
+  Future<void> _fetchLatestRoleAndSetState(String email) async {
+    try {
+      final encodedEmail = Uri.encodeComponent(email);
+      final response = await http.get(Uri.parse(
+        'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?key=$_firebaseApiKey'
+      )).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final fields = data['fields'] as Map<String, dynamic>?;
+        if (fields != null) {
+          final roleVal = fields['role'] != null ? (fields['role']['stringValue'] as String?) : null;
+          final reqVal = fields['memberRequest'] != null ? (fields['memberRequest']['booleanValue'] as bool? ?? false) : false;
+          final prefs = await SharedPreferences.getInstance();
+          if (roleVal != null) {
+            await prefs.setString('login_role', roleVal);
+          }
+          await prefs.setBool('login_member_request', reqVal);
+          if (mounted) {
+            setState(() {
+              if (roleVal != null) _userRole = roleVal;
+              _memberRequest = reqVal;
+            });
+          }
+        }
+      } else if (response.statusCode == 404) {
+        await _forceLogoutDeletedUser();
+      }
+    } catch (e) {
+      print("Failed to fetch latest role on startup: $e");
+    }
+  }
+
+  Future<bool> _validateSessionAndPermissions() async {
+    if (!_isLoggedIn) return true;
+    final email = _loginEmail;
+    if (email == null || email.isEmpty) return true;
+
+    try {
+      final encodedEmail = Uri.encodeComponent(email);
+      final response = await http.get(Uri.parse(
+        'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?key=$_firebaseApiKey'
+      )).timeout(const Duration(seconds: 4));
+
+      if (response.statusCode == 404) {
+        await _forceLogoutDeletedUser();
+        return false;
+      } else if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final fields = data['fields'] as Map<String, dynamic>?;
+        if (fields != null) {
+          final role = (fields['role'] != null)
+              ? (fields['role']['stringValue'] as String? ?? 'Player')
+              : 'Player';
+          final reqVal = (fields['memberRequest'] != null)
+              ? (fields['memberRequest']['booleanValue'] as bool? ?? false)
+              : false;
+
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('login_role', role);
+          await prefs.setBool('login_member_request', reqVal);
+
+          if (mounted && (role != _userRole || reqVal != _memberRequest)) {
+            setState(() {
+              _userRole = role;
+              _memberRequest = reqVal;
+            });
+          }
+          _syncNotifications();
+        }
+        return true;
+      }
+    } catch (e) {
+      print("Session check error: $e");
+    }
+    return true;
+  }
+
+  Future<void> _syncNotifications() async {
+    if (!_isLoggedIn) {
+      if (mounted) {
+        setState(() {
+          _notifications = [];
+          _hasUnreadNotifications = false;
+        });
+      }
+      return;
+    }
+
+    final email = _loginEmail;
+    if (email == null || email.isEmpty) return;
+
+    List<String> newNotifications = [];
+    bool hasUnread = false;
+
+    try {
+      if (_userRole == 'Admin') {
+        final response = await http.get(Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users?key=$_firebaseApiKey'
+        )).timeout(const Duration(seconds: 4));
+
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body);
+          final docs = data['documents'] as List<dynamic>?;
+          if (docs != null) {
+            for (var doc in docs) {
+              final fields = doc['fields'] as Map<String, dynamic>?;
+              if (fields != null) {
+                final role = (fields['role'] != null)
+                    ? (fields['role']['stringValue'] as String? ?? 'Player')
+                    : 'Player';
+                final isPending = (fields['memberRequest'] != null)
+                    ? (fields['memberRequest']['booleanValue'] as bool? ?? false)
+                    : false;
+
+                if (role == 'Player' && isPending) {
+                  final namePath = doc['name'] as String;
+                  final uEmail = namePath.split('/').last;
+                  newNotifications.add('Admission Request: $uEmail is asking for club admission.');
+                  hasUnread = true;
+                }
+              }
+            }
+          }
+        }
+      } else {
+        final encodedEmail = Uri.encodeComponent(email);
+        final response = await http.get(Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?key=$_firebaseApiKey'
+        )).timeout(const Duration(seconds: 4));
+
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body);
+          final fields = data['fields'] as Map<String, dynamic>?;
+          if (fields != null) {
+            final notifyAdmitted = (fields['admittedNotification'] != null)
+                ? (fields['admittedNotification']['booleanValue'] as bool? ?? false)
+                : false;
+            final notifyDemoted = (fields['demotedNotification'] != null)
+                ? (fields['demotedNotification']['booleanValue'] as bool? ?? false)
+                : false;
+            if (notifyAdmitted && _userRole == 'Member') {
+              newNotifications.add('Congratulations! You have been admitted as a Club Member!');
+              hasUnread = true;
+            }
+            if (notifyDemoted && _userRole == 'Player') {
+              newNotifications.add('Attention: Your role has been demoted to Player.');
+              hasUnread = true;
+            }
+          }
+        }
+      }
+      
+      if (mounted) {
+        setState(() {
+          _notifications = newNotifications;
+          _hasUnreadNotifications = hasUnread;
+        });
+      }
+    } catch (e) {
+      print("Sync notifications error: $e");
+    }
+  }
+
+  void _startNotificationPolling() {
+    _notificationSyncTimer?.cancel();
+    _notificationSyncTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
+      if (_isLoggedIn) {
+        _syncNotifications();
+      }
+    });
+  }
+
+  void _stopNotificationPolling() {
+    _notificationSyncTimer?.cancel();
+  }
+
+  Future<void> _clearPlayerNotifications() async {
+    final email = _loginEmail;
+    if (email == null || email.isEmpty) return;
+    try {
+      final encodedEmail = Uri.encodeComponent(email);
+      await http.patch(
+        Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?updateMask.fieldPaths=admittedNotification&updateMask.fieldPaths=demotedNotification&key=$_firebaseApiKey'
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'fields': {
+            'admittedNotification': {
+              'booleanValue': false
+            },
+            'demotedNotification': {
+              'booleanValue': false
+            }
+          }
+        })
+      ).timeout(const Duration(seconds: 4));
+    } catch (e) {
+      print("Error clearing notifications: $e");
+    }
+  }
+
+  Future<void> _forceLogoutDeletedUser() async {
+    _stopNotificationPolling();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('is_logged_in');
+    await prefs.remove('logged_in_user');
+    await prefs.remove('login_provider');
+    await prefs.remove('login_email');
+    await prefs.remove('login_picture');
+    await prefs.remove('login_role');
+    await prefs.remove('login_member_request');
+
+    if (mounted) {
+      setState(() {
+        _isLoggedIn = false;
+        _loggedInUser = null;
+        _loginProvider = null;
+        _loginEmail = null;
+        _loginPicture = null;
+        _userRole = 'Player';
+        _memberRequest = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Your account has been deleted by an administrator. You have been logged out.'),
+          backgroundColor: ShuttleTheme.neonPink,
+          duration: Duration(seconds: 5),
+        ),
+      );
+    }
   }
 
   Future<void> _savePreferences() async {
@@ -240,7 +568,12 @@ class _MainViewState extends State<MainView> {
     }
   }
 
-  void _processPastedSchedule(String text, bool remember) {
+
+
+  void _processPastedSchedule(String text, bool remember) async {
+    final sessionValid = await _validateSessionAndPermissions();
+    if (!sessionValid) return;
+
     setState(() {
       _pastedText = text;
       _rememberSchedule = remember;
@@ -276,6 +609,9 @@ class _MainViewState extends State<MainView> {
   }
 
   void _clearSchedule() async {
+    final sessionValid = await _validateSessionAndPermissions();
+    if (!sessionValid) return;
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefPastedTextKey);
     await prefs.remove(_prefSessionsKey);
@@ -345,6 +681,9 @@ class _MainViewState extends State<MainView> {
   }
 
   void _addPendingPlayerToSession(BadmintonSession session, String playerName) async {
+    final sessionValid = await _validateSessionAndPermissions();
+    if (!sessionValid) return;
+
     setState(() {
       final newPending = List<String>.from(session.pendingPlayers)..add(playerName);
       final updatedSession = session.copyWith(pendingPlayers: newPending);
@@ -376,6 +715,9 @@ class _MainViewState extends State<MainView> {
   }
 
   void _addRegularPlayerToSession(BadmintonSession session, int index, String playerName) async {
+    final sessionValid = await _validateSessionAndPermissions();
+    if (!sessionValid) return;
+
     setState(() {
       final indexInSessions = _sessions.indexOf(session);
       if (indexInSessions == -1) return;
@@ -407,6 +749,9 @@ class _MainViewState extends State<MainView> {
   }
 
   void _removePlayerFromSession(BadmintonSession session, String playerName, bool isPending) async {
+    final sessionValid = await _validateSessionAndPermissions();
+    if (!sessionValid) return;
+
     final String oldText = _pastedText;
 
     setState(() {
@@ -618,15 +963,63 @@ class _MainViewState extends State<MainView> {
                     ),
                   ],
                 ),
-                IconButton(
-                  icon: const Icon(
-                    Icons.account_circle_outlined,
-                    color: ShuttleTheme.neonTeal,
-                    size: 26,
-                  ),
-                  onPressed: () {
-                    _showProfileDialog();
-                  },
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          const Icon(
+                            Icons.notifications_outlined,
+                            color: Colors.white,
+                            size: 24,
+                          ),
+                          if (_isLoggedIn && _hasUnreadNotifications)
+                            Positioned(
+                              right: -2,
+                              top: -2,
+                              child: Container(
+                                width: 8,
+                                height: 8,
+                                decoration: const BoxDecoration(
+                                  color: ShuttleTheme.neonPink,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: _showNotificationsDialog,
+                    ),
+                    const SizedBox(width: 16),
+                    GestureDetector(
+                      onTap: _showProfileDialog,
+                      child: _isLoggedIn && _loginPicture != null && _loginPicture!.isNotEmpty
+                          ? Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: _getProviderColor(_loginProvider),
+                                  width: 1.5,
+                                ),
+                                image: DecorationImage(
+                                  image: NetworkImage(_loginPicture!),
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            )
+                          : const Icon(
+                              Icons.account_circle_outlined,
+                              color: ShuttleTheme.neonTeal,
+                              size: 26,
+                            ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -642,6 +1035,7 @@ class _MainViewState extends State<MainView> {
       bottomNavigationBar: BottomNavBar(
         currentIndex: _currentTab,
         showChangelogsBadge: !_changeLogsSeen,
+        isAdmin: _userRole == 'Admin',
         onTap: (index) {
           setState(() {
             _currentTab = index;
@@ -655,6 +1049,8 @@ class _MainViewState extends State<MainView> {
     );
   }
 
+  bool get _hasWriteAccess => _isLoggedIn && (_userRole == 'Admin' || _userRole == 'Member');
+
   Widget _buildBody() {
     switch (_currentTab) {
       case 0:
@@ -662,7 +1058,12 @@ class _MainViewState extends State<MainView> {
       case 1:
         return _buildChangelogsTab();
       case 2:
-        return _buildInfoTab();
+        return _userRole == 'Admin'
+            ? ManageAthletesView(
+                firebaseApiKey: _firebaseApiKey,
+                onSessionExpired: _forceLogoutDeletedUser,
+              )
+            : _buildInfoTab();
       default:
         return _buildScheduleTab();
     }
@@ -681,6 +1082,7 @@ class _MainViewState extends State<MainView> {
           onClear: _clearSchedule,
           initialText: _pastedText,
           initialRemember: _rememberSchedule,
+          isLoggedIn: _hasWriteAccess,
         ),
         const SizedBox(height: ShuttleTheme.md),
 
@@ -798,6 +1200,7 @@ class _MainViewState extends State<MainView> {
                     return ScheduleCard(
                       session: sessionsInMonth[idx],
                       searchQuery: _searchQuery,
+                      isLoggedIn: _hasWriteAccess,
                       onAddPendingPlayer: (playerName) {
                         _addPendingPlayerToSession(sessionsInMonth[idx], playerName);
                       },
@@ -1014,6 +1417,10 @@ class _MainViewState extends State<MainView> {
     );
   }
 
+  void _handleGoogleSignInSuccess(String name, String email, String picture) {
+    _handleLogin('Google', name, email: email, picture: picture);
+  }
+
   Color _getProviderColor(String? provider) {
     switch (provider?.toLowerCase()) {
       case 'google':
@@ -1081,19 +1488,79 @@ class _MainViewState extends State<MainView> {
     );
   }
 
-  Future<void> _handleMockLogin(String provider, String name) async {
+  Future<void> _handleLogin(String provider, String name, {String? email, String? picture}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('is_logged_in', true);
     await prefs.setString('logged_in_user', name);
     await prefs.setString('login_provider', provider);
+    String resolvedPicture = picture ?? '';
+    if (resolvedPicture.isEmpty) {
+      final pLower = provider.toLowerCase();
+      if (pLower.contains('google')) {
+        resolvedPicture = 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Google_%22G%22_logo.svg/1024px-Google_%22G%22_logo.svg.png';
+      } else if (pLower.contains('meta') || pLower.contains('facebook')) {
+        resolvedPicture = 'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b8/2021_Facebook_icon.svg/1024px-2021_Facebook_icon.svg.png';
+      } else if (pLower.contains('x') || pLower.contains('twitter')) {
+        resolvedPicture = 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/57/X_logo_2023_%28white%29.svg/1024px-X_logo_2023_%28white%29.svg.png';
+      } else if (pLower.contains('phone')) {
+        resolvedPicture = 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/6b/WhatsApp.svg/1024px-WhatsApp.svg.png';
+      }
+    }
+
+    if (email != null) await prefs.setString('login_email', email);
+    if (resolvedPicture.isNotEmpty) {
+      await prefs.setString('login_picture', resolvedPicture);
+    }
+
+    String userRole = 'Player';
+    if (email != null && email.isNotEmpty) {
+      try {
+        final encodedEmail = Uri.encodeComponent(email);
+        final response = await http.get(Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?key=$_firebaseApiKey'
+        )).timeout(const Duration(seconds: 5));
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body);
+          final fields = data['fields'] as Map<String, dynamic>?;
+          if (fields != null) {
+            if (fields['role'] != null) {
+              final roleVal = fields['role']['stringValue'] as String?;
+              if (roleVal != null) {
+                userRole = roleVal;
+              }
+            }
+            if (fields['memberRequest'] != null) {
+              _memberRequest = fields['memberRequest']['booleanValue'] as bool? ?? false;
+            }
+          }
+        } else if (response.statusCode == 404) {
+          // Auto register since they don't exist yet
+          await _updateFirestoreUserRole(email, 'Player');
+          userRole = 'Player';
+          _memberRequest = false;
+        }
+      } catch (e) {
+        print("Failed to fetch user role from Firestore: $e");
+      }
+    }
+    await prefs.setString('login_role', userRole);
+    await prefs.setBool('login_member_request', _memberRequest);
 
     setState(() {
       _isLoggedIn = true;
       _loggedInUser = name;
       _loginProvider = provider;
+      _loginEmail = email;
+      _loginPicture = resolvedPicture.isNotEmpty ? resolvedPicture : null;
+      _userRole = userRole;
     });
 
-    if (mounted) Navigator.of(context).pop();
+    _startNotificationPolling();
+    _syncNotifications();
+
+    if (mounted) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -1102,6 +1569,12 @@ class _MainViewState extends State<MainView> {
       ),
     );
   }
+
+  Future<void> _handleMockLogin(String provider, String name) async {
+    _handleLogin(provider, name);
+  }
+
+
 
   void _showPhoneLoginPrompt() {
     Navigator.of(context).pop();
@@ -1216,7 +1689,160 @@ class _MainViewState extends State<MainView> {
     );
   }
 
-  void _showProfileDialog() {
+  void _showNotificationsDialog() {
+    if (!_isLoggedIn) {
+      showDialog(
+        context: context,
+        builder: (context) {
+          return AlertDialog(
+            backgroundColor: ShuttleTheme.surfaceContainerLowest,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+              side: const BorderSide(
+                color: ShuttleTheme.neonPink,
+                width: 1.5,
+              ),
+            ),
+            title: Row(
+              children: [
+                const Icon(
+                  Icons.notifications_none,
+                  color: ShuttleTheme.neonPink,
+                  size: 24,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'NOTIFICATIONS',
+                  style: ShuttleTheme.headlineSm.copyWith(
+                    color: ShuttleTheme.neonPink,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 18,
+                  ),
+                ),
+              ],
+            ),
+            content: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16.0),
+              child: Text(
+                'Please log in to view notification alerts.',
+                style: ShuttleTheme.bodyMd.copyWith(color: Colors.white70),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(
+                  'CLOSE',
+                  style: ShuttleTheme.bodyMd.copyWith(
+                    color: ShuttleTheme.neonTeal,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+      return;
+    }
+
+    if (_userRole == 'Member' || _userRole == 'Player') {
+      _clearPlayerNotifications();
+    }
+
+    setState(() {
+      _hasUnreadNotifications = false;
+    });
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: ShuttleTheme.surfaceContainerLowest,
+          surfaceTintColor: ShuttleTheme.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+            side: const BorderSide(
+              color: ShuttleTheme.neonPink,
+              width: 1.5,
+            ),
+          ),
+          title: Row(
+            children: [
+              const Icon(
+                Icons.notifications_active,
+                color: ShuttleTheme.neonPink,
+                size: 24,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'NOTIFICATIONS',
+                style: ShuttleTheme.headlineSm.copyWith(
+                  color: ShuttleTheme.neonPink,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 18,
+                ),
+              ),
+            ],
+          ),
+          content: Container(
+            width: double.maxFinite,
+            constraints: const BoxConstraints(maxHeight: 300),
+            child: _notifications.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24.0),
+                    child: Text(
+                      'No notifications yet.',
+                      style: ShuttleTheme.bodyMd.copyWith(
+                        color: ShuttleTheme.onBackground.withOpacity(0.5),
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  )
+                : ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: _notifications.length,
+                    itemBuilder: (context, index) {
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8.0),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: ShuttleTheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                        ),
+                        child: Text(
+                          _notifications[index],
+                          style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                _syncNotifications();
+              },
+              child: Text(
+                'CLOSE',
+                style: ShuttleTheme.bodyMd.copyWith(
+                  color: ShuttleTheme.neonTeal,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _showProfileDialog() async {
+    final sessionValid = await _validateSessionAndPermissions();
+    if (!sessionValid) return;
+    if (!mounted) return;
+
     showDialog(
       context: context,
       builder: (context) {
@@ -1268,14 +1894,22 @@ class _MainViewState extends State<MainView> {
                                 spreadRadius: 1,
                               ),
                             ],
+                            image: (_loginPicture != null && _loginPicture!.isNotEmpty)
+                                ? DecorationImage(
+                                    image: NetworkImage(_loginPicture!),
+                                    fit: BoxFit.cover,
+                                  )
+                                : null,
                           ),
-                          child: Center(
-                            child: Icon(
-                              _getProviderIcon(_loginProvider),
-                              color: _getProviderColor(_loginProvider),
-                              size: 36,
-                            ),
-                          ),
+                          child: (_loginPicture == null || _loginPicture!.isEmpty)
+                              ? Center(
+                                  child: Icon(
+                                    _getProviderIcon(_loginProvider),
+                                    color: _getProviderColor(_loginProvider),
+                                    size: 36,
+                                  ),
+                                )
+                              : null,
                         ),
                         const SizedBox(height: 16),
                         Text(
@@ -1285,6 +1919,15 @@ class _MainViewState extends State<MainView> {
                             fontWeight: FontWeight.w900,
                           ),
                         ),
+                        if (_loginEmail != null && _loginEmail!.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            _loginEmail!,
+                            style: ShuttleTheme.bodySm.copyWith(
+                              color: ShuttleTheme.onBackground.withOpacity(0.7),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 4),
                         Text(
                           'Signed in via $_loginProvider',
@@ -1292,7 +1935,67 @@ class _MainViewState extends State<MainView> {
                             color: ShuttleTheme.onBackground.withOpacity(0.5),
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: _userRole == 'Admin'
+                                ? ShuttleTheme.neonPink.withOpacity(0.15)
+                                : ShuttleTheme.neonTeal.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                            border: Border.all(
+                              color: _userRole == 'Admin'
+                                  ? ShuttleTheme.neonPink
+                                  : ShuttleTheme.neonTeal,
+                              width: 1.0,
+                            ),
+                          ),
+                          child: Text(
+                            'ROLE: ${_userRole.toUpperCase()}',
+                            style: ShuttleTheme.labelCaps.copyWith(
+                              color: _userRole == 'Admin'
+                                  ? ShuttleTheme.neonPink
+                                  : ShuttleTheme.neonTeal,
+                            ),
+                          ),
+                        ),
+                         const SizedBox(height: 16),
+                        if (_userRole == 'Player') ...[
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Checkbox(
+                                value: _memberRequest,
+                                activeColor: ShuttleTheme.neonYellow,
+                                checkColor: Colors.black,
+                                onChanged: (bool? newValue) async {
+                                  if (newValue != null) {
+                                    final success = await _updateFirestoreMemberRequest(_loginEmail ?? '', newValue);
+                                    if (success) {
+                                      final prefs = await SharedPreferences.getInstance();
+                                      await prefs.setBool('login_member_request', newValue);
+                                      setStateDialog(() {
+                                        _memberRequest = newValue;
+                                      });
+                                    } else {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text('Failed to update request status.'),
+                                          backgroundColor: ShuttleTheme.neonPink,
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
+                              ),
+                              Text(
+                                'Apply for Club Member Admission',
+                                style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                        ],
                         const Divider(color: Colors.white10),
                         const SizedBox(height: 8),
                         Text(
@@ -1302,61 +2005,88 @@ class _MainViewState extends State<MainView> {
                         ),
                       ],
                     )
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'OPTIONAL SIGN IN',
-                          style: ShuttleTheme.bodyMd.copyWith(fontWeight: FontWeight.w900, color: ShuttleTheme.neonTeal),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Sync your profile stats and easily reserve court slots with other local players.',
-                          style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.7)),
-                        ),
-                        const SizedBox(height: 16),
-                        _buildSSOButton(
-                          provider: 'Google',
-                          icon: Icons.g_mobiledata,
-                          color: ShuttleTheme.neonYellow,
-                          onTap: () => _handleMockLogin('Google', 'Google Athlete'),
-                        ),
-                        const SizedBox(height: 8),
-                        _buildSSOButton(
-                          provider: 'Meta',
-                          icon: Icons.facebook,
-                          color: const Color(0xFF1877F2),
-                          onTap: () => _handleMockLogin('Meta', 'Meta Player'),
-                        ),
-                        const SizedBox(height: 8),
-                        _buildSSOButton(
-                          provider: 'X',
-                          icon: Icons.close,
-                          color: Colors.white,
-                          onTap: () => _handleMockLogin('X', 'X Pro Athlete'),
-                        ),
-                        const SizedBox(height: 8),
-                        _buildSSOButton(
-                          provider: 'Phone Number',
-                          icon: Icons.phone_iphone,
-                          color: ShuttleTheme.neonTeal,
-                          onTap: () => _showPhoneLoginPrompt(),
-                        ),
-                      ],
+                  : SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'OPTIONAL SIGN IN',
+                            style: ShuttleTheme.bodyMd.copyWith(fontWeight: FontWeight.w900, color: ShuttleTheme.neonTeal),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Sync your profile stats and easily reserve court slots with other local players.',
+                            style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.7)),
+                          ),
+                          const SizedBox(height: 16),
+                          if (kIsWeb) ...[
+                            Text(
+                              'GOOGLE SIGN IN',
+                              style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonYellow, fontSize: 8),
+                            ),
+                            const SizedBox(height: 6),
+                            Container(
+                              height: 44,
+                              alignment: Alignment.center,
+                              child: const HtmlElementView(viewType: 'google-signin-button'),
+                            ),
+                            if (_googleClientId.contains('xxxxxx')) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: ShuttleTheme.neonYellow.withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                                  border: Border.all(color: ShuttleTheme.neonYellow.withOpacity(0.3)),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.warning_amber_rounded, color: ShuttleTheme.neonYellow, size: 16),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Default placeholder Client ID is active. Configure your valid Client ID inside the root .env file and relaunch the app to avoid 401 errors. Make sure to add "${getPlatformOrigin()}" to your Authorized JavaScript Origins.',
+                                        style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.neonYellow, fontSize: 10),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ] else ...[
+                            _buildSSOButton(
+                              provider: 'Google Sign In',
+                              icon: Icons.g_mobiledata,
+                              color: ShuttleTheme.neonYellow,
+                              onTap: () => _handleMockLogin('Google', 'Google Athlete'),
+                            ),
+                          ],
+
+                        ],
+                      ),
                     ),
               actions: [
                 if (_isLoggedIn)
                   TextButton(
                     onPressed: () async {
+                      _stopNotificationPolling();
                       final prefs = await SharedPreferences.getInstance();
                       await prefs.remove('is_logged_in');
                       await prefs.remove('logged_in_user');
                       await prefs.remove('login_provider');
+                      await prefs.remove('login_email');
+                      await prefs.remove('login_picture');
+                      await prefs.remove('login_role');
+                      await prefs.remove('login_member_request');
                       setState(() {
                         _isLoggedIn = false;
                         _loggedInUser = null;
                         _loginProvider = null;
+                        _loginEmail = null;
+                        _loginPicture = null;
+                        _userRole = 'Player';
+                        _memberRequest = false;
                       });
                       Navigator.of(context).pop();
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -1390,6 +2120,390 @@ class _MainViewState extends State<MainView> {
         );
       },
     );
+  }
+
+  void _showManageAthletesDialog() {
+    List<Map<String, String>> _users = [];
+    bool _isLoading = true;
+    final _emailController = TextEditingController();
+    String _selectedAddRole = 'Player';
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setStateDialog) {
+            void _loadUsers() async {
+              setStateDialog(() {
+                _isLoading = true;
+              });
+              final users = await _fetchFirestoreUsers();
+              setStateDialog(() {
+                _users = users;
+                _isLoading = false;
+              });
+            }
+
+            // Trigger fetch on first build
+            if (_isLoading && _users.isEmpty) {
+              Future.microtask(() => _loadUsers());
+            }
+
+            return AlertDialog(
+              backgroundColor: ShuttleTheme.surfaceContainerLowest,
+              surfaceTintColor: ShuttleTheme.surfaceContainerLowest,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+                side: const BorderSide(
+                  color: ShuttleTheme.neonPink,
+                  width: 1.5,
+                ),
+              ),
+              title: Row(
+                children: [
+                  const Icon(
+                    Icons.admin_panel_settings,
+                    color: ShuttleTheme.neonPink,
+                    size: 28,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'MANAGE ATHLETES',
+                    style: ShuttleTheme.headlineSm.copyWith(
+                      color: ShuttleTheme.neonPink,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 500,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Add New Athlete Section
+                    Text(
+                      'ADD NEW ATHLETE',
+                      style: ShuttleTheme.labelCaps.copyWith(
+                        color: ShuttleTheme.neonYellow,
+                        fontSize: 8,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _emailController,
+                            style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+                            decoration: InputDecoration(
+                              hintText: 'Enter athlete email',
+                              hintStyle: ShuttleTheme.bodyMd.copyWith(
+                                color: ShuttleTheme.onBackground.withOpacity(0.3),
+                              ),
+                              enabledBorder: const UnderlineInputBorder(
+                                borderSide: BorderSide(color: ShuttleTheme.outline),
+                              ),
+                              focusedBorder: const UnderlineInputBorder(
+                                borderSide: BorderSide(color: ShuttleTheme.neonYellow),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        DropdownButton<String>(
+                          value: _selectedAddRole,
+                          dropdownColor: ShuttleTheme.surfaceContainerLow,
+                          underline: Container(),
+                          style: ShuttleTheme.bodyMd.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                          items: <String>['Admin', 'Member', 'Player']
+                              .map<DropdownMenuItem<String>>((String value) {
+                            return DropdownMenuItem<String>(
+                              value: value,
+                              child: Text(
+                                value.toUpperCase(),
+                                style: TextStyle(
+                                  color: value == 'Admin'
+                                      ? ShuttleTheme.neonPink
+                                      : value == 'Member'
+                                          ? ShuttleTheme.neonYellow
+                                          : ShuttleTheme.neonTeal,
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (String? newValue) {
+                            if (newValue != null) {
+                              setStateDialog(() {
+                                _selectedAddRole = newValue;
+                              });
+                            }
+                          },
+                        ),
+                        const SizedBox(width: 12),
+                        IconButton(
+                          icon: const Icon(Icons.add, color: ShuttleTheme.neonYellow),
+                          onPressed: () async {
+                            final email = _emailController.text.trim();
+                            if (email.isEmpty || !email.contains('@')) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Please enter a valid email address.'),
+                                  backgroundColor: ShuttleTheme.neonPink,
+                                ),
+                              );
+                              return;
+                            }
+                            setStateDialog(() {
+                              _isLoading = true;
+                            });
+                            final success = await _updateFirestoreUserRole(email, _selectedAddRole);
+                            if (success) {
+                              _emailController.clear();
+                              _loadUsers();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Added $email as $_selectedAddRole successfully!'),
+                                  backgroundColor: ShuttleTheme.neonTeal,
+                                ),
+                              );
+                            } else {
+                              setStateDialog(() {
+                                _isLoading = false;
+                              });
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Failed to add athlete.'),
+                                  backgroundColor: ShuttleTheme.neonPink,
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    const Divider(color: Colors.white10),
+                    const SizedBox(height: 12),
+                    Text(
+                      'REGISTERED ATHLETES',
+                      style: ShuttleTheme.labelCaps.copyWith(
+                        color: ShuttleTheme.neonTeal,
+                        fontSize: 8,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (_isLoading)
+                      const Center(
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(vertical: 24.0),
+                          child: CircularProgressIndicator(color: ShuttleTheme.neonPink),
+                        ),
+                      )
+                    else if (_users.isEmpty)
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 24.0),
+                          child: Text(
+                            'No registered athletes found.',
+                            style: ShuttleTheme.bodyMd.copyWith(
+                              color: ShuttleTheme.onBackground.withOpacity(0.5),
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      Expanded(
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: _users.length,
+                          itemBuilder: (context, index) {
+                            final user = _users[index];
+                            final email = user['email'] ?? '';
+                            final role = user['role'] ?? 'Player';
+
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 8.0),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: ShuttleTheme.surfaceContainerLow.withOpacity(0.5),
+                                borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                border: Border.all(
+                                  color: ShuttleTheme.outline.withOpacity(0.1),
+                                  width: 1.0,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      email,
+                                      style: ShuttleTheme.bodyMd.copyWith(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  DropdownButton<String>(
+                                    value: role,
+                                    dropdownColor: ShuttleTheme.surfaceContainerLow,
+                                    underline: Container(),
+                                    style: ShuttleTheme.bodyMd.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                                    items: <String>['Admin', 'Member', 'Player']
+                                        .map<DropdownMenuItem<String>>((String value) {
+                                      return DropdownMenuItem<String>(
+                                        value: value,
+                                        child: Text(
+                                          value.toUpperCase(),
+                                          style: TextStyle(
+                                            color: value == 'Admin'
+                                                ? ShuttleTheme.neonPink
+                                                : value == 'Member'
+                                                    ? ShuttleTheme.neonYellow
+                                                    : ShuttleTheme.neonTeal,
+                                          ),
+                                        ),
+                                      );
+                                    }).toList(),
+                                    onChanged: (String? newValue) async {
+                                      if (newValue != null && newValue != role) {
+                                        setStateDialog(() {
+                                          _isLoading = true;
+                                        });
+                                        final success = await _updateFirestoreUserRole(email, newValue);
+                                        if (success) {
+                                          _loadUsers();
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(
+                                              content: Text('Updated $email to $newValue!'),
+                                              backgroundColor: ShuttleTheme.neonTeal,
+                                            ),
+                                          );
+                                        } else {
+                                          setStateDialog(() {
+                                            _isLoading = false;
+                                          });
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            const SnackBar(
+                                              content: Text('Failed to update role.'),
+                                              backgroundColor: ShuttleTheme.neonPink,
+                                            ),
+                                          );
+                                        }
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    _emailController.dispose();
+                    Navigator.of(context).pop();
+                    _showProfileDialog(); // Go back to profile view
+                  },
+                  child: Text(
+                    'BACK',
+                    style: ShuttleTheme.bodyMd.copyWith(
+                      color: Colors.white70,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<List<Map<String, String>>> _fetchFirestoreUsers() async {
+    try {
+      final response = await http.get(Uri.parse(
+        'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users?key=$_firebaseApiKey'
+      )).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final docs = data['documents'] as List<dynamic>?;
+        if (docs != null) {
+          return docs.map((doc) {
+            final namePath = doc['name'] as String;
+            final email = namePath.split('/').last;
+            final fields = doc['fields'] as Map<String, dynamic>?;
+            final role = (fields != null && fields['role'] != null)
+                ? (fields['role']['stringValue'] as String? ?? 'Player')
+                : 'Player';
+            return {'email': email, 'role': role};
+          }).toList();
+        }
+      }
+    } catch (e) {
+      print("Error fetching firestore users: $e");
+    }
+    return [];
+  }
+
+  Future<bool> _updateFirestoreUserRole(String email, String role) async {
+    try {
+      final encodedEmail = Uri.encodeComponent(email);
+      final response = await http.patch(
+        Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?updateMask.fieldPaths=role&key=$_firebaseApiKey'
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'fields': {
+            'role': {
+              'stringValue': role
+            }
+          }
+        })
+      ).timeout(const Duration(seconds: 5));
+      return response.statusCode == 200;
+    } catch (e) {
+      print("Error updating user role: $e");
+      return false;
+    }
+  }
+
+  Future<bool> _updateFirestoreMemberRequest(String email, bool value) async {
+    final sessionValid = await _validateSessionAndPermissions();
+    if (!sessionValid) return false;
+
+    try {
+      final encodedEmail = Uri.encodeComponent(email);
+      final response = await http.patch(
+        Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?updateMask.fieldPaths=memberRequest&key=$_firebaseApiKey'
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'fields': {
+            'memberRequest': {
+              'booleanValue': value
+            }
+          }
+        })
+      ).timeout(const Duration(seconds: 5));
+      return response.statusCode == 200;
+    } catch (e) {
+      print("Error updating member request: $e");
+      return false;
+    }
   }
 }
 

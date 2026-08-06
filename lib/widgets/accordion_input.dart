@@ -11,6 +11,7 @@ class AccordionInput extends StatefulWidget {
   final VoidCallback? onClear;
   final String initialText;
   final bool initialRemember;
+  final bool isLoggedIn;
 
   const AccordionInput({
     Key? key,
@@ -18,6 +19,7 @@ class AccordionInput extends StatefulWidget {
     this.onClear,
     this.initialText = '',
     this.initialRemember = false,
+    this.isLoggedIn = false,
   }) : super(key: key);
 
   @override
@@ -37,7 +39,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
     super.initState();
     _remember = widget.initialRemember;
     _textController = TextEditingController(text: widget.initialText);
-    
+
     _animationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 300),
@@ -54,6 +56,11 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
       parent: _animationController,
       curve: Curves.easeInOut,
     );
+
+    if (widget.initialText.isNotEmpty) {
+      _isExpanded = true;
+      _animationController.value = 1.0;
+    }
   }
 
   @override
@@ -66,9 +73,14 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
   @override
   void didUpdateWidget(covariant AccordionInput oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // If the parent updates the initial text or remember flag, reflect it in the controller.
     if (widget.initialText != oldWidget.initialText) {
       _textController.text = widget.initialText;
+      if (widget.initialText.isNotEmpty && !_isExpanded) {
+        setState(() {
+          _isExpanded = true;
+        });
+        _animationController.forward();
+      }
     }
     if (widget.initialRemember != oldWidget.initialRemember) {
       _remember = widget.initialRemember;
@@ -176,21 +188,22 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
             ),
           ),
           actions: [
-            TextButton.icon(
-              onPressed: () {
-                Navigator.pop(context);
-                _shareSchedule();
-              },
-              icon: const Icon(
-                Icons.share_outlined,
-                color: ShuttleTheme.neonYellow,
-                size: 16,
+            if (widget.isLoggedIn)
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.pop(context);
+                  _shareSchedule();
+                },
+                icon: const Icon(
+                  Icons.share_outlined,
+                  color: ShuttleTheme.neonYellow,
+                  size: 16,
+                ),
+                label: Text(
+                  'SHARE',
+                  style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonYellow),
+                ),
               ),
-              label: Text(
-                'SHARE',
-                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonYellow),
-              ),
-            ),
             TextButton.icon(
               onPressed: () => Navigator.pop(context),
               icon: const Icon(
@@ -395,67 +408,71 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                           ),
                         ),
                       ),
-                      const SizedBox(width: ShuttleTheme.sm),
-                      // Share Button
-                      Expanded(
-                        child: TextButton.icon(
-                          onPressed: _shareSchedule,
-                          icon: const Icon(
-                            Icons.share_outlined,
-                            color: Color(0xFF25D366),
-                            size: 18,
-                          ),
-                          label: Text(
-                            'Share',
-                            style: ShuttleTheme.bodySm.copyWith(
+                      if (widget.isLoggedIn) ...[
+                        const SizedBox(width: ShuttleTheme.sm),
+                        // Share Button
+                        Expanded(
+                          child: TextButton.icon(
+                            onPressed: _shareSchedule,
+                            icon: const Icon(
+                              Icons.share_outlined,
                               color: const Color(0xFF25D366),
-                              fontWeight: FontWeight.bold,
+                              size: 18,
                             ),
-                          ),
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            side: BorderSide(color: const Color(0xFF25D366).withOpacity(0.3)),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                            label: Text(
+                              'Share',
+                              style: ShuttleTheme.bodySm.copyWith(
+                                color: const Color(0xFF25D366),
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              side: BorderSide(color: const Color(0xFF25D366).withOpacity(0.3)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: ShuttleTheme.sm),
                   Row(
                     children: [
-                      // Copy Button
-                      Expanded(
-                        child: TextButton.icon(
-                          onPressed: _copyScheduleToClipboard,
-                          icon: const Icon(
-                            Icons.copy_outlined,
-                            color: ShuttleTheme.neonYellow,
-                            size: 18,
-                          ),
-                          label: Text(
-                            'Copy',
-                            style: ShuttleTheme.bodySm.copyWith(
+                      if (widget.isLoggedIn) ...[
+                        // Copy Button
+                        Expanded(
+                          child: TextButton.icon(
+                            onPressed: _copyScheduleToClipboard,
+                            icon: const Icon(
+                              Icons.copy_outlined,
                               color: ShuttleTheme.neonYellow,
-                              fontWeight: FontWeight.bold,
+                              size: 18,
                             ),
-                          ),
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            side: BorderSide(color: ShuttleTheme.neonYellow.withOpacity(0.3)),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                            label: Text(
+                              'Copy',
+                              style: ShuttleTheme.bodySm.copyWith(
+                                color: ShuttleTheme.neonYellow,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              side: BorderSide(color: ShuttleTheme.neonYellow.withOpacity(0.3)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: ShuttleTheme.sm),
+                        const SizedBox(width: ShuttleTheme.sm),
+                      ],
                       // Clear Button
                       Expanded(
                         child: TextButton.icon(

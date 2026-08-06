@@ -5,12 +5,14 @@ class BottomNavBar extends StatelessWidget {
   final int currentIndex;
   final Function(int index) onTap;
   final bool showChangelogsBadge;
+  final bool isAdmin;
 
   const BottomNavBar({
     Key? key,
     required this.currentIndex,
     required this.onTap,
     this.showChangelogsBadge = false,
+    this.isAdmin = false,
   }) : super(key: key);
 
   @override
@@ -42,9 +44,9 @@ class BottomNavBar extends StatelessWidget {
             ),
             _buildNavItem(
               index: 2,
-              icon: Icons.help_outline_outlined,
-              activeIcon: Icons.help_outline,
-              label: 'Info',
+              icon: isAdmin ? Icons.admin_panel_settings_outlined : Icons.help_outline_outlined,
+              activeIcon: isAdmin ? Icons.admin_panel_settings : Icons.help_outline,
+              label: isAdmin ? 'Manage Athlete' : 'Info',
             ),
           ],
         ),

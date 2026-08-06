@@ -8,6 +8,7 @@ class ScheduleCard extends StatefulWidget {
   final ValueChanged<String>? onAddPendingPlayer;
   final Function(String playerName, bool isPending)? onRemovePlayer;
   final Function(int index, String playerName)? onAddRegularPlayer;
+  final bool isLoggedIn;
 
   const ScheduleCard({
     Key? key,
@@ -16,6 +17,7 @@ class ScheduleCard extends StatefulWidget {
     this.onAddPendingPlayer,
     this.onRemovePlayer,
     this.onAddRegularPlayer,
+    this.isLoggedIn = false,
   }) : super(key: key);
 
   @override
@@ -171,11 +173,13 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                 padding: const EdgeInsets.only(bottom: 6),
                                 child: SelectionContainer.disabled(
                                   child: GestureDetector(
-                                    onTap: () {
-                                      if (isEmpty) {
-                                        _showAddRegularPlayerDialog(context, targetIndex: index);
-                                      }
-                                    },
+                                    onTap: widget.isLoggedIn
+                                        ? () {
+                                            if (isEmpty) {
+                                              _showAddRegularPlayerDialog(context, targetIndex: index);
+                                            }
+                                          }
+                                        : null,
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 8,
@@ -209,7 +213,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                                   : (hasMatch ? Colors.white : ShuttleTheme.neonYellow),
                                             ),
                                           ),
-                                          if (!isEmpty) ...[
+                                          if (!isEmpty && widget.isLoggedIn) ...[
                                             const SizedBox(width: 8),
                                             GestureDetector(
                                               onTap: () => _confirmDeletePlayer(context, player, false),
@@ -284,55 +288,58 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                                 : ShuttleTheme.onBackground.withOpacity(0.5),
                                           ),
                                         ),
-                                        const SizedBox(width: 8),
-                                        GestureDetector(
-                                          onTap: () => _confirmDeletePlayer(context, player, true),
-                                          child: const Icon(
-                                            Icons.close,
-                                            size: 14,
-                                            color: ShuttleTheme.neonPink,
-                                          ),
-                                        ),
+                                         if (widget.isLoggedIn) ...[
+                                           const SizedBox(width: 8),
+                                           GestureDetector(
+                                             onTap: () => _confirmDeletePlayer(context, player, true),
+                                             child: const Icon(
+                                               Icons.close,
+                                               size: 14,
+                                               color: ShuttleTheme.neonPink,
+                                             ),
+                                           ),
+                                         ],
                                       ],
                                     ),
                                   ),
                                 ),
                               );
                             }),
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
-                              child: SelectionContainer.disabled(
-                                child: GestureDetector(
-                                  onTap: () => _showAddPendingPlayerDialog(context),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.transparent,
-                                      borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                                      border: Border.all(
-                                        color: ShuttleTheme.outline.withOpacity(0.2),
-                                        width: 1.0,
+                            if (widget.isLoggedIn)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: SelectionContainer.disabled(
+                                  child: GestureDetector(
+                                    onTap: () => _showAddPendingPlayerDialog(context),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
                                       ),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          '${session.pendingPlayers.length + 1}. (Open)',
-                                          style: ShuttleTheme.bodyMd.copyWith(
-                                            fontWeight: FontWeight.bold,
-                                            color: ShuttleTheme.onBackground.withOpacity(0.3),
-                                          ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.transparent,
+                                        borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                        border: Border.all(
+                                          color: ShuttleTheme.outline.withOpacity(0.2),
+                                          width: 1.0,
                                         ),
-                                      ],
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            '${session.pendingPlayers.length + 1}. (Open)',
+                                            style: ShuttleTheme.bodyMd.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                              color: ShuttleTheme.onBackground.withOpacity(0.3),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
                           ],
                         ),
                       ],
@@ -401,7 +408,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                             ),
                           ),
                         ),
-                        if (session.isIncomplete) ...[
+                        if (session.isIncomplete && widget.isLoggedIn) ...[
                           const SizedBox(height: 8),
                           InkWell(
                             onTap: () => _showAddRegularPlayerDialog(context),

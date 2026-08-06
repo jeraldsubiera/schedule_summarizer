@@ -28,7 +28,7 @@ class ParserEngine {
   /// Parses raw text into a list of BadmintonSessions
   static List<BadmintonSession> parse(String text) {
     if (text.trim().isEmpty) {
-      return defaultSessions;
+      return [];
     }
 
     final List<BadmintonSession> sessions = [];
@@ -55,7 +55,7 @@ class ParserEngine {
     }
 
     // If parsing failed to find anything, return the default sessions
-    return sessions.isNotEmpty ? sessions : defaultSessions;
+    return sessions;
   }
 
   static List<String> _splitIntoBlocks(String text) {

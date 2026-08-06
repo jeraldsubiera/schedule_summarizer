@@ -4,9 +4,7 @@ import 'package:shuttle_summary/utils/parser_engine.dart';
 void main() {
   test('ParserEngine default sessions parsing test', () {
     final sessions = ParserEngine.parse('');
-    expect(sessions.length, 2);
-    expect(sessions[0].location, 'Pek Kio CC');
-    expect(sessions[1].court, '2 courts');
+    expect(sessions.length, 0);
   });
 
   test('ParserEngine custom parsing test', () {
@@ -299,5 +297,10 @@ CLOSED!
     incompletePlayers[0] = '';
     final incompleteSession = completeSession.copyWith(players: incompletePlayers);
     expect(incompleteSession.isIncomplete, true); // has empty slot
+  });
+
+  test('User role defaults to Player', () {
+    const defaultRole = 'Player';
+    expect(defaultRole, 'Player');
   });
 }

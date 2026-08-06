@@ -1,0 +1,861 @@
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+import 'dart:async';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../theme.dart';
+
+class ManageAthletesView extends StatefulWidget {
+  final String firebaseApiKey;
+  final VoidCallback onSessionExpired;
+  const ManageAthletesView({Key? key, required this.firebaseApiKey, required this.onSessionExpired}) : super(key: key);
+
+  @override
+  State<ManageAthletesView> createState() => _ManageAthletesViewState();
+}
+
+class _ManageAthletesViewState extends State<ManageAthletesView> {
+  List<Map<String, String>> _users = [];
+  bool _isLoading = true;
+  final _emailController = TextEditingController();
+  String _selectedAddRole = 'Player';
+
+  String? _pendingDeleteEmail;
+  Map<String, String>? _pendingDeleteUser;
+  int _deleteCountdown = 10;
+  Timer? _deleteTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUsers();
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _deleteTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<bool> _verifyAdminSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final email = prefs.getString('login_email');
+      if (email == null || email.isEmpty) return true;
+
+      final encodedEmail = Uri.encodeComponent(email);
+      final response = await http.get(Uri.parse(
+        'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?key=${widget.firebaseApiKey}'
+      )).timeout(const Duration(seconds: 4));
+
+      if (response.statusCode == 404) {
+        widget.onSessionExpired();
+        return false;
+      } else if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final fields = data['fields'] as Map<String, dynamic>?;
+        if (fields != null) {
+          final role = (fields['role'] != null)
+              ? (fields['role']['stringValue'] as String? ?? 'Player')
+              : 'Player';
+          if (role != 'Admin') {
+            widget.onSessionExpired();
+            return false;
+          }
+        }
+      }
+    } catch (e) {
+      print("Admin session verification failed: $e");
+    }
+    return true;
+  }
+
+  Future<void> _loadUsers() async {
+    final valid = await _verifyAdminSession();
+    if (!valid) return;
+    if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+    });
+    final users = await _fetchFirestoreUsers();
+    if (!mounted) return;
+    setState(() {
+      _users = users;
+      _isLoading = false;
+    });
+  }
+
+  Future<List<Map<String, String>>> _fetchFirestoreUsers() async {
+    try {
+      final response = await http.get(Uri.parse(
+        'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users?key=${widget.firebaseApiKey}'
+      )).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final docs = data['documents'] as List<dynamic>?;
+        if (docs != null) {
+          return docs.map((doc) {
+            final namePath = doc['name'] as String;
+            final email = namePath.split('/').last;
+            final fields = doc['fields'] as Map<String, dynamic>?;
+            final role = (fields != null && fields['role'] != null)
+                ? (fields['role']['stringValue'] as String? ?? 'Player')
+                : 'Player';
+            final memberRequest = (fields != null && fields['memberRequest'] != null)
+                ? (fields['memberRequest']['booleanValue'] as bool? ?? false)
+                : false;
+            return {
+              'email': email,
+              'role': role,
+              'memberRequest': memberRequest ? 'true' : 'false'
+            };
+          }).toList();
+        }
+      }
+    } catch (e) {
+      print("Error fetching firestore users: $e");
+    }
+    return [];
+  }
+
+  Future<bool> _updateFirestoreUserRole(String email, String role, {bool clearRequest = false}) async {
+    final valid = await _verifyAdminSession();
+    if (!valid) return false;
+
+    try {
+      final encodedEmail = Uri.encodeComponent(email);
+      final fields = <String, dynamic>{
+        'role': {
+          'stringValue': role
+        }
+      };
+      String updateMask = 'updateMask.fieldPaths=role';
+      if (clearRequest) {
+        fields['memberRequest'] = {
+          'booleanValue': false
+        };
+        updateMask += '&updateMask.fieldPaths=memberRequest';
+        if (role == 'Member') {
+          fields['admittedNotification'] = {
+            'booleanValue': true
+          };
+          updateMask += '&updateMask.fieldPaths=admittedNotification';
+        }
+      }
+      if (role == 'Player') {
+        fields['demotedNotification'] = {
+          'booleanValue': true
+        };
+        updateMask += '&updateMask.fieldPaths=demotedNotification';
+        fields['admittedNotification'] = {
+          'booleanValue': false
+        };
+        updateMask += '&updateMask.fieldPaths=admittedNotification';
+      }
+
+      final response = await http.patch(
+        Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?$updateMask&key=${widget.firebaseApiKey}'
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'fields': fields
+        })
+      ).timeout(const Duration(seconds: 5));
+      return response.statusCode == 200;
+    } catch (e) {
+      print("Error updating user role: $e");
+      return false;
+    }
+  }
+
+  Future<bool> _deleteFirestoreUser(String email) async {
+    final valid = await _verifyAdminSession();
+    if (!valid) return false;
+
+    try {
+      final encodedEmail = Uri.encodeComponent(email);
+      final response = await http.delete(
+        Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?key=${widget.firebaseApiKey}'
+        )
+      ).timeout(const Duration(seconds: 5));
+      return response.statusCode == 200;
+    } catch (e) {
+      print("Error deleting user from Firestore: $e");
+      return false;
+    }
+  }
+
+  void _startDeleteCountdown(Map<String, String> user) async {
+    final valid = await _verifyAdminSession();
+    if (!valid) return;
+
+    _deleteTimer?.cancel();
+    final email = user['email'] ?? '';
+    setState(() {
+      _pendingDeleteEmail = email;
+      _pendingDeleteUser = user;
+      _deleteCountdown = 10;
+      _users.removeWhere((u) => u['email'] == email);
+    });
+
+    _deleteTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) return;
+      setState(() {
+        if (_deleteCountdown > 1) {
+          _deleteCountdown--;
+        } else {
+          _deleteTimer?.cancel();
+          _commitDeletion();
+        }
+      });
+    });
+  }
+
+  Future<void> _commitDeletion() async {
+    final email = _pendingDeleteEmail;
+    if (email == null) return;
+    final success = await _deleteFirestoreUser(email);
+    if (!mounted) return;
+    setState(() {
+      _pendingDeleteEmail = null;
+      _pendingDeleteUser = null;
+    });
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Deleted $email successfully!'),
+          backgroundColor: ShuttleTheme.neonPink,
+        ),
+      );
+    } else {
+      _loadUsers();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to delete $email from Firestore.'),
+          backgroundColor: ShuttleTheme.neonPink,
+        ),
+      );
+    }
+  }
+
+  void _skipCountdown() async {
+    final valid = await _verifyAdminSession();
+    if (!valid) return;
+
+    _deleteTimer?.cancel();
+    _commitDeletion();
+  }
+
+  void _undoDeletion() async {
+    final valid = await _verifyAdminSession();
+    if (!valid) return;
+
+    _deleteTimer?.cancel();
+    final user = _pendingDeleteUser;
+    if (user != null) {
+      setState(() {
+        _users.add(user);
+        _pendingDeleteEmail = null;
+        _pendingDeleteUser = null;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        ListView(
+          padding: const EdgeInsets.all(ShuttleTheme.marginMobile),
+          children: [
+            // Title header
+            Row(
+              children: [
+                const Icon(
+                  Icons.admin_panel_settings,
+                  color: ShuttleTheme.neonPink,
+                  size: 28,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'MANAGE ATHLETES',
+                  style: ShuttleTheme.headlineSm.copyWith(
+                    color: ShuttleTheme.neonPink,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+
+            // Add New Athlete Card
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: ShuttleTheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                border: Border.all(
+                  color: ShuttleTheme.outline.withOpacity(0.1),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'ADD NEW ATHLETE',
+                    style: ShuttleTheme.labelCaps.copyWith(
+                      color: ShuttleTheme.neonYellow,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _emailController,
+                          style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+                          decoration: InputDecoration(
+                            hintText: 'Enter athlete email',
+                            hintStyle: ShuttleTheme.bodyMd.copyWith(
+                              color: ShuttleTheme.onBackground.withOpacity(0.3),
+                            ),
+                            enabledBorder: const UnderlineInputBorder(
+                              borderSide: BorderSide(color: ShuttleTheme.outline),
+                            ),
+                            focusedBorder: const UnderlineInputBorder(
+                              borderSide: BorderSide(color: ShuttleTheme.neonYellow),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      DropdownButton<String>(
+                        value: _selectedAddRole,
+                        dropdownColor: ShuttleTheme.surfaceContainerLow,
+                        underline: Container(),
+                        style: ShuttleTheme.bodyMd.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                        items: <String>['Admin', 'Member', 'Player']
+                            .map<DropdownMenuItem<String>>((String value) {
+                          return DropdownMenuItem<String>(
+                            value: value,
+                            child: Text(
+                              value.toUpperCase(),
+                              style: TextStyle(
+                                color: value == 'Admin'
+                                    ? ShuttleTheme.neonPink
+                                    : value == 'Member'
+                                        ? ShuttleTheme.neonYellow
+                                        : ShuttleTheme.neonTeal,
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: (String? newValue) {
+                          if (newValue != null) {
+                            setState(() {
+                              _selectedAddRole = newValue;
+                            });
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 12),
+                      IconButton(
+                        icon: const Icon(Icons.add, color: ShuttleTheme.neonYellow),
+                        onPressed: () async {
+                          final email = _emailController.text.trim();
+                          if (email.isEmpty || !email.contains('@')) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Please enter a valid email address.'),
+                                backgroundColor: ShuttleTheme.neonPink,
+                              ),
+                            );
+                            return;
+                          }
+                          setState(() {
+                            _isLoading = true;
+                          });
+                          final success = await _updateFirestoreUserRole(email, _selectedAddRole);
+                          if (success) {
+                            _emailController.clear();
+                            _loadUsers();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Added $email as $_selectedAddRole successfully!'),
+                                backgroundColor: ShuttleTheme.neonTeal,
+                              ),
+                            );
+                          } else {
+                            setState(() {
+                              _isLoading = false;
+                            });
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Failed to add athlete.'),
+                                backgroundColor: ShuttleTheme.neonPink,
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // Pending Club Admissions section (only show if there are any pending requests!)
+            if (!_isLoading && _users.any((u) => u['role'] == 'Player' && u['memberRequest'] == 'true')) ...[
+              Text(
+                'PENDING CLUB ADMISSIONS',
+                style: ShuttleTheme.labelCaps.copyWith(
+                  color: ShuttleTheme.neonYellow,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ..._users.where((u) => u['role'] == 'Player' && u['memberRequest'] == 'true').map((user) {
+                final email = user['email'] ?? '';
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8.0),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: ShuttleTheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                    border: Border.all(
+                      color: ShuttleTheme.neonYellow.withOpacity(0.3),
+                      width: 1.0,
+                ),
+              ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          email,
+                          style: ShuttleTheme.bodyMd.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      TextButton(
+                        onPressed: () async {
+                          setState(() {
+                            _isLoading = true;
+                          });
+                          final success = await _updateFirestoreUserRole(email, 'Member', clearRequest: true);
+                          if (success) {
+                            _loadUsers();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Approved $email as Member!'),
+                                backgroundColor: ShuttleTheme.neonTeal,
+                              ),
+                            );
+                          } else {
+                            setState(() {
+                              _isLoading = false;
+                            });
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Failed to approve admission.'),
+                                backgroundColor: ShuttleTheme.neonPink,
+                              ),
+                            );
+                          }
+                        },
+                        style: TextButton.styleFrom(
+                          foregroundColor: ShuttleTheme.neonTeal,
+                          side: const BorderSide(color: ShuttleTheme.neonTeal, width: 1.0),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        ),
+                        child: const Text('APPROVE'),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+              const SizedBox(height: 24),
+            ],
+
+            // Registered Athletes Section
+            Text(
+              'REGISTERED ATHLETES',
+              style: ShuttleTheme.labelCaps.copyWith(
+                color: ShuttleTheme.neonTeal,
+                fontSize: 10,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            if (_isLoading)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40.0),
+                  child: CircularProgressIndicator(color: ShuttleTheme.neonPink),
+                ),
+              )
+            else if (_users.where((u) => u['role'] == 'Admin' || u['role'] == 'Member').isEmpty)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 40.0),
+                  child: Text(
+                    'No registered athletes found.',
+                    style: ShuttleTheme.bodyMd.copyWith(
+                      color: ShuttleTheme.onBackground.withOpacity(0.5),
+                    ),
+                  ),
+                ),
+              )
+            else
+              ..._users.where((u) => u['role'] == 'Admin' || u['role'] == 'Member').map((user) {
+                final email = user['email'] ?? '';
+                final role = user['role'] ?? 'Player';
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8.0),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: ShuttleTheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                    border: Border.all(
+                      color: ShuttleTheme.outline.withOpacity(0.1),
+                      width: 1.0,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          email,
+                          style: ShuttleTheme.bodyMd.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      if (role == 'Player' && user['memberRequest'] == 'true') ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: ShuttleTheme.neonYellow.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                            border: Border.all(color: ShuttleTheme.neonYellow, width: 1.0),
+                          ),
+                          child: Text(
+                            'PENDING ADMISSION',
+                            style: ShuttleTheme.labelCaps.copyWith(
+                              color: ShuttleTheme.neonYellow,
+                              fontSize: 8,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: () async {
+                            setState(() {
+                              _isLoading = true;
+                            });
+                            final success = await _updateFirestoreUserRole(email, 'Member', clearRequest: true);
+                            if (success) {
+                              _loadUsers();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Approved $email as Member!'),
+                                  backgroundColor: ShuttleTheme.neonTeal,
+                                ),
+                              );
+                            } else {
+                              setState(() {
+                                _isLoading = false;
+                              });
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Failed to approve admission.'),
+                                  backgroundColor: ShuttleTheme.neonPink,
+                                ),
+                              );
+                            }
+                          },
+                          style: TextButton.styleFrom(
+                            foregroundColor: ShuttleTheme.neonTeal,
+                            side: const BorderSide(color: ShuttleTheme.neonTeal, width: 1.0),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          ),
+                          child: const Text('APPROVE'),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      DropdownButton<String>(
+                        value: role,
+                        dropdownColor: ShuttleTheme.surfaceContainerLow,
+                        underline: Container(),
+                        style: ShuttleTheme.bodyMd.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                        items: <String>['Admin', 'Member', 'Player']
+                            .map<DropdownMenuItem<String>>((String value) {
+                          return DropdownMenuItem<String>(
+                            value: value,
+                            child: Text(
+                              value.toUpperCase(),
+                              style: TextStyle(
+                                color: value == 'Admin'
+                                    ? ShuttleTheme.neonPink
+                                    : value == 'Member'
+                                        ? ShuttleTheme.neonYellow
+                                        : ShuttleTheme.neonTeal,
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: (String? newValue) async {
+                          if (newValue != null && newValue != role) {
+                            setState(() {
+                              _isLoading = true;
+                            });
+                            final success = await _updateFirestoreUserRole(email, newValue);
+                            if (success) {
+                              _loadUsers();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Updated $email to $newValue!'),
+                                  backgroundColor: ShuttleTheme.neonTeal,
+                                ),
+                              );
+                            } else {
+                              setState(() {
+                                _isLoading = false;
+                              });
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Failed to update role.'),
+                                  backgroundColor: ShuttleTheme.neonPink,
+                                ),
+                              );
+                            }
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline, color: ShuttleTheme.secondary),
+                        onPressed: () => _startDeleteCountdown(user),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+
+            const SizedBox(height: 24),
+            // Unadmitted Players Section
+            Text(
+              'UNADMITTED PLAYERS',
+              style: ShuttleTheme.labelCaps.copyWith(
+                color: ShuttleTheme.neonYellow,
+                fontSize: 10,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            if (_isLoading)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40.0),
+                  child: CircularProgressIndicator(color: ShuttleTheme.neonPink),
+                ),
+              )
+            else if (_users.where((u) => u['role'] == 'Player' && u['memberRequest'] != 'true').isEmpty)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 40.0),
+                  child: Text(
+                    'No unadmitted players found.',
+                    style: ShuttleTheme.bodyMd.copyWith(
+                      color: ShuttleTheme.onBackground.withOpacity(0.5),
+                    ),
+                  ),
+                ),
+              )
+            else
+              ..._users.where((u) => u['role'] == 'Player' && u['memberRequest'] != 'true').map((user) {
+                final email = user['email'] ?? '';
+                final role = user['role'] ?? 'Player';
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8.0),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: ShuttleTheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                    border: Border.all(
+                      color: ShuttleTheme.outline.withOpacity(0.1),
+                      width: 1.0,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          email,
+                          style: ShuttleTheme.bodyMd.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      DropdownButton<String>(
+                        value: role,
+                        dropdownColor: ShuttleTheme.surfaceContainerLow,
+                        underline: Container(),
+                        style: ShuttleTheme.bodyMd.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                        items: <String>['Admin', 'Member', 'Player']
+                            .map<DropdownMenuItem<String>>((String value) {
+                          return DropdownMenuItem<String>(
+                            value: value,
+                            child: Text(
+                              value.toUpperCase(),
+                              style: TextStyle(
+                                color: value == 'Admin'
+                                    ? ShuttleTheme.neonPink
+                                    : value == 'Member'
+                                        ? ShuttleTheme.neonYellow
+                                        : ShuttleTheme.neonTeal,
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: (String? newValue) async {
+                          if (newValue != null && newValue != role) {
+                            setState(() {
+                              _isLoading = true;
+                            });
+                            final success = await _updateFirestoreUserRole(email, newValue);
+                            if (success) {
+                              _loadUsers();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Updated $email to $newValue!'),
+                                  backgroundColor: ShuttleTheme.neonTeal,
+                                ),
+                              );
+                            } else {
+                              setState(() {
+                                _isLoading = false;
+                              });
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Failed to update role.'),
+                                  backgroundColor: ShuttleTheme.neonPink,
+                                ),
+                              );
+                            }
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline, color: ShuttleTheme.secondary),
+                        onPressed: () => _startDeleteCountdown(user),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+          ],
+        ),
+        if (_pendingDeleteEmail != null)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 16,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: ShuttleTheme.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                border: Border.all(
+                  color: ShuttleTheme.neonPink,
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: ShuttleTheme.neonPink.withOpacity(0.3),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  )
+                ],
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.delete, color: ShuttleTheme.neonPink, size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Removed $_pendingDeleteEmail',
+                          style: ShuttleTheme.bodyMd.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Deleting document in ${_deleteCountdown}s...',
+                          style: ShuttleTheme.bodySm.copyWith(
+                            color: ShuttleTheme.onBackground.withOpacity(0.6),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _undoDeletion,
+                    style: TextButton.styleFrom(
+                      foregroundColor: ShuttleTheme.neonTeal,
+                    ),
+                    child: Text(
+                      'UNDO',
+                      style: ShuttleTheme.bodyMd.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: _skipCountdown,
+                    style: TextButton.styleFrom(
+                      foregroundColor: ShuttleTheme.neonPink,
+                    ),
+                    child: Text(
+                      'SKIP',
+                      style: ShuttleTheme.bodyMd.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
