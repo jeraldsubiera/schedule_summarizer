@@ -1576,6 +1576,87 @@ class _MainViewState extends State<MainView> {
 
 
 
+  void _showEmailBypassLoginPrompt() {
+    Navigator.of(context).pop();
+
+    final emailController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: ShuttleTheme.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+            side: const BorderSide(
+              color: ShuttleTheme.neonTeal,
+              width: 1.5,
+            ),
+          ),
+          title: Text(
+            'EMAIL BYPASS LOGIN',
+            style: ShuttleTheme.headlineSm.copyWith(
+              color: ShuttleTheme.neonTeal,
+              fontWeight: FontWeight.w900,
+              fontSize: 18,
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Enter any email address to sign in instantly (e.g. admin@gmail.com). Useful for physical devices or when SSO is blocked.',
+                style: ShuttleTheme.bodySm.copyWith(color: Colors.white70),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: emailController,
+                autofocus: true,
+                keyboardType: TextInputType.emailAddress,
+                style: const TextStyle(color: Colors.white),
+                decoration: InputDecoration(
+                  labelText: 'Email Address',
+                  labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                  enabledBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                  ),
+                  focusedBorder: const OutlineInputBorder(
+                    borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(
+                'CANCEL',
+                style: ShuttleTheme.bodyMd.copyWith(color: Colors.white54),
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                final email = emailController.text.trim();
+                if (email.isEmpty || !email.contains('@')) return;
+                Navigator.of(context).pop();
+                final name = email.split('@').first;
+                _handleLogin('Email Bypass', name, email: email);
+              },
+              child: Text(
+                'SIGN IN',
+                style: ShuttleTheme.bodyMd.copyWith(
+                  color: ShuttleTheme.neonTeal,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   void _showPhoneLoginPrompt() {
     Navigator.of(context).pop();
 
@@ -2031,6 +2112,13 @@ class _MainViewState extends State<MainView> {
                               alignment: Alignment.center,
                               child: const HtmlElementView(viewType: 'google-signin-button'),
                             ),
+                            const SizedBox(height: 12),
+                            _buildSSOButton(
+                              provider: 'Email Credentials (Bypass)',
+                              icon: Icons.email_outlined,
+                              color: ShuttleTheme.neonTeal,
+                              onTap: _showEmailBypassLoginPrompt,
+                            ),
                             if (_googleClientId.contains('xxxxxx')) ...[
                               const SizedBox(height: 8),
                               Container(
@@ -2060,6 +2148,13 @@ class _MainViewState extends State<MainView> {
                               icon: Icons.g_mobiledata,
                               color: ShuttleTheme.neonYellow,
                               onTap: () => _handleMockLogin('Google', 'Google Athlete'),
+                            ),
+                            const SizedBox(height: 12),
+                            _buildSSOButton(
+                              provider: 'Email Credentials (Bypass)',
+                              icon: Icons.email_outlined,
+                              color: ShuttleTheme.neonTeal,
+                              onTap: _showEmailBypassLoginPrompt,
                             ),
                           ],
 
