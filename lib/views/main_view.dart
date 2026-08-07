@@ -17,7 +17,12 @@ import 'package:http/http.dart' as http;
 
 class MainView extends StatefulWidget {
   final String initialSharedText;
-  const MainView({Key? key, this.initialSharedText = ''}) : super(key: key);
+  final String initialInviteEmail;
+  const MainView({
+    Key? key,
+    this.initialSharedText = '',
+    this.initialInviteEmail = '',
+  }) : super(key: key);
 
   @override
   State<MainView> createState() => _MainViewState();
@@ -46,6 +51,7 @@ class _MainViewState extends State<MainView> {
 
   List<ChangeLogEntry> _changeLogs = [];
   bool _changeLogsSeen = false;
+  final Set<String> _collapsedDates = {};
 
   bool _isLoggedIn = false;
   String? _loggedInUser;
@@ -142,144 +148,43 @@ class _MainViewState extends State<MainView> {
   Future<void> _loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
     
-    // Define the default logs with instructions
-    final defaultLogs = [
-      ChangeLogEntry(
-        date: '2026-08-07',
-        title: ' Profile Nicknames & Hide Email Option',
-        description: 'Implemented profile editing with unique Nicknames and a Hide Email option. Hiding email exposes only the unique Nickname to other players, while Admins always see both in the format Nickname (email).\n\n[INSTRUCTIONS]: Click your user profile avatar, enter a nickname, toggle Hide Email, and click SAVE PROFILE to sync with Firestore.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-07',
-        title: ' Renamed Athletes to Players',
-        description: 'Renamed all occurrences of the word "Athlete" to "Player" across the entire application interface, widget class names, bottom navigation labels, and hints.\n\n[INSTRUCTIONS]: Admins can select the "Manage Players" tab from the bottom navigation bar to manage registered members.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-07',
-        title: ' Paste Schedule Manual Accordion Control',
-        description: 'Removed the automatic auto-expand behavior of the "Paste Schedule" accordion box when raw text is changed or loaded.\n\n[INSTRUCTIONS]: The Paste Schedule accordion now remains manually controlled and will not expand on its own.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-06',
-        title: ' Real-time Notifications & Demotion Alerts',
-        description: 'Implemented a background polling timer that updates alerts every 5 seconds. Added support for player demotion notifications when role changes to Player.\n\n[INSTRUCTIONS]: Click the Bell icon in the app bar to view real-time club admission status or role demotion alerts.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-06',
-        title: ' Unadmitted Players Section',
-        description: 'Added a dedicated UNADMITTED PLAYERS section on the Manage Players dashboard, showing all players who have not requested club admission.\n\n[INSTRUCTIONS]: As Admin, navigate to Manage Players to promote unadmitted players directly to Member or Admin, or delete their accounts.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-06',
-        title: ' Admin Deletion with 10s Undo Countdown',
-        description: 'Implemented an interactive deletion confirmation system with a 10-second ticker banner featuring UNDO and SKIP options.\n\n[INSTRUCTIONS]: Tap the trash icon next to any user. An overlay countdown banner will appear at the bottom. Tap UNDO to restore the user, or SKIP to delete immediately.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-06',
-        title: ' Active Session & Force Logout Validation',
-        description: 'Added a security validation that checks session status on app start and before mutating events. Promoted or deleted users are instantly updated or logged out.\n\n[INSTRUCTIONS]: If an admin deletes your account or you perform unauthorized actions, you will be automatically signed out with a system warning.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-06',
-        title: ' Google SSO Login Authentication',
-        description: 'Integrated Google Single Sign-On (SSO) login flow using Google Identity Services (GIS), replacing user avatar on success. Ignored credentials in git via .env file.\n\n[INSTRUCTIONS]: Click "Sign in with Google" in the upper right. Logged-in users gain access to add, edit, and delete players, while guest users are restricted to read-only views.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-06',
-        title: ' Guest View Roster Editing Restrictions',
-        description: 'Modified app behaviors for guests: edit, add, delete, and copy/share targets are hidden. Guests can still search, paste raw schedules, and preview output.\n\n[INSTRUCTIONS]: Access the dashboard as a guest to search and preview schedules; log in to interact with confirmed/pending rosters or modify player slots.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-05',
-        title: ' Compile-time .env Configuration Support',
-        description: 'Removed manual Client ID configurations from the UI and moved credentials into a git-ignored .env file.\n\n[INSTRUCTIONS]: Define your GOOGLE_CLIENT_ID inside the project root .env file and run using "flutter run -d chrome --web-port=8080 --dart-define-from-file=.env".',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-05',
-        title: ' WhatsApp Schedule Load Notification',
-        description: 'Added a floating neon-pink toast reminder on page load informing the user to fetch the latest schedule from their WhatsApp group.\n\n[INSTRUCTIONS]: A floating toast notification automatically appears at the bottom of the screen upon initial app load.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-05',
-        title: ' App Title renamed to "Play Play Lah!"',
-        description: 'Renamed the application title to "Play Play Lah!" throughout systems, main AppBar, and philosophy descriptions.\n\n[INSTRUCTIONS]: Check the new branding header at the top of the main screen.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-05',
-        title: ' Dialog Share Button & Icons',
-        description: 'Added a native SHARE action button inside the schedule preview dialog, complete with visual icon indicators.\n\n[INSTRUCTIONS]: Click "Preview" under any parsed schedule block, then tap the yellow "SHARE" button inside the preview pop-up to share the text directly.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-05',
-        title: ' Numbered Column Pending Roster',
-        description: 'Formatted the pending roster in a single vertical numbered column. Aligned label typography and removed the header ADD button in favor of an inline (Open) chip.\n\n[INSTRUCTIONS]: Click on the numbered "(Open)" placeholder chip at the end of the pending list to add a name.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-05',
-        title: ' Permanent Roster Delete Buttons',
-        description: 'Replaced long-press deletion gestures with a permanent "X" icon next to confirmed players in both regular and pending lists.\n\n[INSTRUCTIONS]: Tap the red "X" next to any confirmed player\'s name chip to immediately prompt for removal.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-05',
-        title: ' Roster Numbered Columns & Equal Width Badges',
-        description: 'Formatted regular roster names in a numbered vertical column layout, and stretched the right-side Court, Player Count, and ADD buttons to a uniform 120px layout.\n\n[INSTRUCTIONS]: Regular names are now cleanly formatted vertically (e.g. 1. Player), and all right-side badge action targets share identical alignment widths.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-03',
-        title: ' Roster Deletion & Re-ordering',
-        description: 'Added support for removing players from rosters via long-press.\n\n[INSTRUCTIONS]: Long-press on any player name chip in the schedule. A bin icon will appear; tap it to confirm deletion. Vacated regular slots are left blank to preserve indices, while pending slots automatically shift and re-index.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-03',
-        title: ' Interactive Roster Additions',
-        description: 'Replaced the static INCOMPLETE badge with an interactive ADD PLAYER button, and enabled vacant chip taps.\n\n[INSTRUCTIONS]: Tap the glowing "ADD PLAYER" button on any incomplete card, or tap directly on any vacant "(Open)" player chip to add a name.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-03',
-        title: ' Roster Auto-Revalidation',
-        description: 'Updated session model copyWith to automatically recalculate incomplete status in real time.\n\n[INSTRUCTIONS]: Once you add enough players to fill all vacant slots, the card status automatically revalidates and disappears from the incomplete filtered screen.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-03',
-        title: ' Ticking 10s Undo Overlay',
-        description: 'Implemented a glowing bottom overlay with a ticking 10s progress bar countdown.\n\n[INSTRUCTIONS]: After performing a deletion, tap "UNDO" in the glowing bottom banner to restore the player, or click "X" to dismiss the timer instantly.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-03',
-        title: ' Touch Interception Fixes (iOS)',
-        description: 'Configured CSS touch callout overrides and Flutter disabled selection container wraps.\n\n[INSTRUCTIONS]: Perform long-press events on physical iOS device screens without text-selection magnifier overlays hijacking your gestures.',
-      ),
-      ChangeLogEntry(
-        date: '2026-08-03',
-        title: ' Changelogs Tab Indicator',
-        description: 'Added a dedicated Changelogs tab in the navigation bar with notification badges.\n\n[INSTRUCTIONS]: Tapping the "Changelogs" tab icon automatically clears the pulsing neon-pink exclamation mark "!" badge indicator once the logs are seen.',
-      ),
-    ];
-
-    // Keep logs synced, and reset seen notification badge if log length has changed
     final String? changeLogsJson = prefs.getString(_prefChangeLogsKey);
-    bool forceResetSeen = false;
+    List<ChangeLogEntry> loadedLogs = [];
     if (changeLogsJson != null) {
       try {
         final List<dynamic> decoded = jsonDecode(changeLogsJson);
-        final tempLogs = decoded.map((e) => ChangeLogEntry.fromJson(e)).toList();
-        if (tempLogs.length != defaultLogs.length) {
-          forceResetSeen = true;
-        }
-      } catch (_) {
-        forceResetSeen = true;
-      }
-    } else {
-      forceResetSeen = true;
+        loadedLogs = decoded.map((e) => ChangeLogEntry.fromJson(e)).toList();
+      } catch (_) {}
     }
 
-    await prefs.setString(_prefChangeLogsKey, jsonEncode(defaultLogs.map((e) => e.toJson()).toList()));
-    final List<ChangeLogEntry> loadedLogs = defaultLogs;
+    final latestLogs = await _fetchChangelogsFromFirestore();
+    bool forceResetSeen = false;
+    if (latestLogs.isNotEmpty) {
+      if (latestLogs.length != loadedLogs.length) {
+        forceResetSeen = true;
+      }
+      loadedLogs = latestLogs;
+      await prefs.setString(_prefChangeLogsKey, jsonEncode(loadedLogs.map((e) => e.toJson()).toList()));
+    }
+
+    if (loadedLogs.isEmpty) {
+      loadedLogs = [
+        ChangeLogEntry(
+          date: '2026-08-07',
+          title: 'Profile Nicknames & Hide Email Option',
+          description: 'Implemented profile editing with unique Nicknames and a Hide Email option.\n\n[INSTRUCTIONS]: Click your profile avatar to configure.',
+        )
+      ];
+    }
 
     if (forceResetSeen) {
       await prefs.setBool(_prefChangeLogsSeenKey, false);
     }
     final bool seen = forceResetSeen ? false : (prefs.getBool(_prefChangeLogsSeenKey) ?? false);
+    final inviteEmailParam = widget.initialInviteEmail.trim().toLowerCase();
+    if (inviteEmailParam.isNotEmpty) {
+      await prefs.setString('pending_invite_email', inviteEmailParam);
+    }
     final bool isLoggedIn = prefs.getBool('is_logged_in') ?? false;
     final String? loggedInUser = prefs.getString('logged_in_user');
     final String? loginProvider = prefs.getString('login_provider');
@@ -340,6 +245,7 @@ class _MainViewState extends State<MainView> {
       _fetchLatestRoleAndSetState(loginEmail).then((_) {
         _syncNotifications();
         _startNotificationPolling();
+        _checkAndProcessInvite(loginEmail);
       });
     }
   }
@@ -490,12 +396,19 @@ class _MainViewState extends State<MainView> {
             final notifyDemoted = (fields['demotedNotification'] != null)
                 ? (fields['demotedNotification']['booleanValue'] as bool? ?? false)
                 : false;
+            final notifyRejected = (fields['rejectedNotification'] != null)
+                ? (fields['rejectedNotification']['booleanValue'] as bool? ?? false)
+                : false;
             if (notifyAdmitted && _userRole == 'Member') {
               newNotifications.add('Congratulations! You have been admitted as a Club Member!');
               hasUnread = true;
             }
             if (notifyDemoted && _userRole == 'Player') {
               newNotifications.add('Attention: Your role has been demoted to Player.');
+              hasUnread = true;
+            }
+            if (notifyRejected && _userRole == 'Player') {
+              newNotifications.add('Your request for membership has been rejected.');
               hasUnread = true;
             }
           }
@@ -533,7 +446,7 @@ class _MainViewState extends State<MainView> {
       final encodedEmail = Uri.encodeComponent(email);
       await http.patch(
         Uri.parse(
-          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?updateMask.fieldPaths=admittedNotification&updateMask.fieldPaths=demotedNotification&key=$_firebaseApiKey'
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?updateMask.fieldPaths=admittedNotification&updateMask.fieldPaths=demotedNotification&updateMask.fieldPaths=rejectedNotification&key=$_firebaseApiKey'
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -542,6 +455,9 @@ class _MainViewState extends State<MainView> {
               'booleanValue': false
             },
             'demotedNotification': {
+              'booleanValue': false
+            },
+            'rejectedNotification': {
               'booleanValue': false
             }
           }
@@ -1296,7 +1212,33 @@ class _MainViewState extends State<MainView> {
 
 
 
+  String _formatChangelogDate(String dateStr) {
+    try {
+      final parts = dateStr.split('-');
+      if (parts.length == 3) {
+        final year = parts[0];
+        final monthInt = int.tryParse(parts[1]) ?? 1;
+        final day = int.tryParse(parts[2]) ?? 1;
+        const months = [
+          'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
+          'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'
+        ];
+        final monthName = months[monthInt - 1];
+        return '$monthName $day, $year';
+      }
+    } catch (_) {}
+    return dateStr.toUpperCase();
+  }
+
   Widget _buildChangelogsTab() {
+    // Group logs by date
+    final Map<String, List<ChangeLogEntry>> groupedLogs = {};
+    for (var log in _changeLogs) {
+      groupedLogs.putIfAbsent(log.date, () => []).add(log);
+    }
+
+    final sortedDates = groupedLogs.keys.toList();
+
     return ListView(
       padding: const EdgeInsets.all(ShuttleTheme.marginMobile),
       children: [
@@ -1306,66 +1248,125 @@ class _MainViewState extends State<MainView> {
         ),
         const SizedBox(height: ShuttleTheme.md),
         
-        Container(
-          decoration: BoxDecoration(
-            color: ShuttleTheme.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-            border: Border.all(color: ShuttleTheme.neonTeal.withOpacity(0.2), width: 1.2),
-          ),
-          padding: const EdgeInsets.all(ShuttleTheme.md),
-          child: _changeLogs.isEmpty
-              ? Text(
-                  'No system logs recorded.',
-                  style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.4)),
-                )
-              : ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _changeLogs.length,
-                  separatorBuilder: (context, index) => Divider(
-                    color: ShuttleTheme.neonTeal.withOpacity(0.15),
-                    height: 24,
+        if (_changeLogs.isEmpty)
+          Container(
+            decoration: BoxDecoration(
+              color: ShuttleTheme.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+              border: Border.all(color: ShuttleTheme.neonTeal.withOpacity(0.2), width: 1.2),
+            ),
+            padding: const EdgeInsets.all(ShuttleTheme.md),
+            child: Text(
+              'No system logs recorded.',
+              style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.4)),
+            ),
+          )
+        else
+          ...sortedDates.map((dateKey) {
+            final logs = groupedLogs[dateKey] ?? [];
+            final isCollapsed = _collapsedDates.contains(dateKey);
+            final formattedDate = _formatChangelogDate(dateKey);
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: ShuttleTheme.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                border: Border.all(
+                  color: isCollapsed 
+                      ? ShuttleTheme.neonTeal.withOpacity(0.15) 
+                      : ShuttleTheme.neonTeal.withOpacity(0.4),
+                  width: 1.2,
+                ),
+              ),
+              child: Column(
+                children: [
+                  // Collapsible Date Header
+                  InkWell(
+                    onTap: () {
+                      setState(() {
+                        if (isCollapsed) {
+                          _collapsedDates.remove(dateKey);
+                        } else {
+                          _collapsedDates.add(dateKey);
+                        }
+                      });
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(ShuttleTheme.md),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                isCollapsed ? Icons.folder_outlined : Icons.folder_open_outlined,
+                                color: ShuttleTheme.neonTeal,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                formattedDate,
+                                style: ShuttleTheme.bodyMd.copyWith(
+                                  color: ShuttleTheme.neonYellow,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Icon(
+                            isCollapsed ? Icons.expand_more : Icons.expand_less,
+                            color: ShuttleTheme.neonTeal,
+                            size: 18,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  itemBuilder: (context, index) {
-                    final log = _changeLogs[index];
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
+                  
+                  // Collapsible Content
+                  if (!isCollapsed) ...[
+                    const Divider(color: Colors.white10, height: 1),
+                    Padding(
+                      padding: const EdgeInsets.all(ShuttleTheme.md),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: logs.length,
+                        separatorBuilder: (context, index) => const Divider(
+                          color: Colors.white10,
+                          height: 24,
+                        ),
+                        itemBuilder: (context, index) {
+                          final log = logs[index];
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
                                 log.title,
                                 style: ShuttleTheme.bodyMd.copyWith(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              log.date,
-                              style: ShuttleTheme.labelCaps.copyWith(
-                                color: ShuttleTheme.neonYellow,
-                                fontSize: 8,
+                              const SizedBox(height: 6),
+                              Text(
+                                log.description,
+                                style: ShuttleTheme.bodySm.copyWith(
+                                  color: ShuttleTheme.onBackground.withOpacity(0.7),
+                                  height: 1.4,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          log.description,
-                          style: ShuttleTheme.bodySm.copyWith(
-                            color: ShuttleTheme.onBackground.withOpacity(0.7),
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-        ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }),
         const SizedBox(height: 32),
       ],
     );
@@ -1596,6 +1597,10 @@ class _MainViewState extends State<MainView> {
 
     _startNotificationPolling();
     _syncNotifications();
+
+    if (email != null) {
+      await _checkAndProcessInvite(email);
+    }
 
     if (mounted) {
       Navigator.of(context).popUntil((route) => route.isFirst);
@@ -2768,6 +2773,45 @@ class _MainViewState extends State<MainView> {
     return [];
   }
 
+  Future<List<ChangeLogEntry>> _fetchChangelogsFromFirestore() async {
+    try {
+      final response = await http.get(Uri.parse(
+        'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/changelogs?key=$_firebaseApiKey'
+      )).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final docs = data['documents'] as List<dynamic>?;
+        if (docs != null) {
+          final List<ChangeLogEntry> loadedLogs = [];
+          for (var doc in docs) {
+            final fields = doc['fields'] as Map<String, dynamic>?;
+            if (fields != null) {
+              final date = fields['date'] != null ? (fields['date']['stringValue'] as String? ?? '') : '';
+              final title = fields['title'] != null ? (fields['title']['stringValue'] as String? ?? '') : '';
+              final description = fields['description'] != null ? (fields['description']['stringValue'] as String? ?? '') : '';
+              final timestampStr = fields['timestamp'] != null 
+                  ? (fields['timestamp']['integerValue'] as String? ?? 
+                     fields['timestamp']['stringValue'] as String? ?? '0')
+                  : '0';
+              final timestamp = int.tryParse(timestampStr) ?? 0;
+              loadedLogs.add(ChangeLogEntry(
+                date: date,
+                title: title,
+                description: description,
+                timestamp: timestamp,
+              ));
+            }
+          }
+          loadedLogs.sort((a, b) => (b.timestamp ?? 0).compareTo(a.timestamp ?? 0));
+          return loadedLogs;
+        }
+      }
+    } catch (e) {
+      print("Failed to fetch changelogs from Firestore: $e");
+    }
+    return [];
+  }
+
   Future<bool> _updateFirestoreUserRole(String email, String role) async {
     try {
       final encodedEmail = Uri.encodeComponent(email);
@@ -2816,28 +2860,103 @@ class _MainViewState extends State<MainView> {
       return false;
     }
   }
+
+  void _showWelcomeInviteDialog(String email) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          backgroundColor: ShuttleTheme.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+            side: const BorderSide(color: ShuttleTheme.neonYellow, width: 1.5),
+          ),
+          title: Row(
+            children: [
+              const Icon(Icons.celebration, color: ShuttleTheme.neonYellow),
+              const SizedBox(width: 8),
+              Text(
+                'WELCOME!',
+                style: ShuttleTheme.headlineSm.copyWith(
+                  color: ShuttleTheme.neonYellow,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            'Welcome to the Play Play Lah Application!\n\n'
+            'You have successfully accepted the invitation and been added as a Member of the club.',
+            style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(
+                'LET\'S PLAY!',
+                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonTeal, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _checkAndProcessInvite(String email) async {
+    final prefs = await SharedPreferences.getInstance();
+    final inviteEmail = (widget.initialInviteEmail.isNotEmpty
+        ? widget.initialInviteEmail
+        : (prefs.getString('pending_invite_email') ?? '')).trim().toLowerCase();
+
+    if (inviteEmail.isNotEmpty && inviteEmail == email.trim().toLowerCase()) {
+      final welcomedKey = 'invite_welcomed_${email.toLowerCase()}';
+      final alreadyWelcomed = prefs.getBool(welcomedKey) ?? false;
+      if (!alreadyWelcomed) {
+        await _updateFirestoreUserRole(email, 'Member');
+        await prefs.setString('login_role', 'Member');
+        if (mounted) {
+          setState(() {
+            _userRole = 'Member';
+            _notifications.insert(0, 'Welcome to Play Play Lah! You have accepted the invitation and are now a Member.');
+            _hasUnreadNotifications = true;
+          });
+        }
+        await prefs.setBool(welcomedKey, true);
+        await prefs.remove('pending_invite_email');
+        
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _showWelcomeInviteDialog(email);
+        });
+      }
+    }
+  }
 }
 
 class ChangeLogEntry {
   final String date;
   final String title;
   final String description;
+  final int? timestamp;
 
   ChangeLogEntry({
     required this.date,
     required this.title,
     required this.description,
+    this.timestamp,
   });
 
   Map<String, dynamic> toJson() => {
     'date': date,
     'title': title,
     'description': description,
+    'timestamp': timestamp,
   };
 
   factory ChangeLogEntry.fromJson(Map<String, dynamic> json) => ChangeLogEntry(
     date: json['date'] as String,
     title: json['title'] as String,
     description: json['description'] as String,
+    timestamp: json['timestamp'] as int?,
   );
 }

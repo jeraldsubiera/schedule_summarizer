@@ -93,7 +93,22 @@
     };
   </script>
 </head>
-<body>
+  <script>
+    function captureInvite() {
+      let invite = new URLSearchParams(window.location.search).get('invite');
+      if (!invite && window.location.hash) {
+        const hashParts = window.location.hash.split('?');
+        if (hashParts.length > 1) {
+          invite = new URLSearchParams(hashParts[1]).get('invite');
+        }
+      }
+      if (invite) {
+        localStorage.setItem('flutter.pending_invite_email', invite.trim().toLowerCase());
+        console.log("Captured pending invite email:", invite);
+      }
+    }
+    captureInvite();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

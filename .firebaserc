@@ -1,5 +1,13 @@
 {
   "projects": {
     "default": "project-que-bf45e"
+  },
+  "targets": {},
+  "etags": {
+    "project-que-bf45e": {
+      "extensionInstances": {
+        "send-email": "42cc453f4b2d4b53578e91aad7aa135927b30b7beff6e8a8b706bca09af90f17"
+      }
+    }
   }
 }

@@ -13,18 +13,27 @@ class ShuttleSummaryApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shared = Uri.base.queryParameters['shared'] ?? '';
+    final invite = Uri.base.queryParameters['invite'] ?? '';
     return MaterialApp(
       title: 'Play Play Lah! - Badminton Schedule Summarizer',
       theme: ShuttleTheme.lightThemeData,
       debugShowCheckedModeBanner: false,
-      home: ResponsiveFrameSelector(initialSharedText: shared),
+      home: ResponsiveFrameSelector(
+        initialSharedText: shared,
+        initialInviteEmail: invite,
+      ),
     );
   }
 }
 
 class ResponsiveFrameSelector extends StatefulWidget {
   final String initialSharedText;
-  const ResponsiveFrameSelector({Key? key, this.initialSharedText = ''}) : super(key: key);
+  final String initialInviteEmail;
+  const ResponsiveFrameSelector({
+    Key? key,
+    this.initialSharedText = '',
+    this.initialInviteEmail = '',
+  }) : super(key: key);
 
   @override
   State<ResponsiveFrameSelector> createState() => _ResponsiveFrameSelectorState();
@@ -39,7 +48,10 @@ class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
     final isDesktop = size.width > 600;
 
     if (!isDesktop || _forceFullScreen) {
-      return MainView(initialSharedText: widget.initialSharedText);
+      return MainView(
+        initialSharedText: widget.initialSharedText,
+        initialInviteEmail: widget.initialInviteEmail,
+      );
     }
 
     return Scaffold(
@@ -208,7 +220,10 @@ class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
                 padding: const EdgeInsets.all(16.0), // Phone bezel thickness
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(24),
-                  child: MainView(initialSharedText: widget.initialSharedText),
+                  child: MainView(
+                    initialSharedText: widget.initialSharedText,
+                    initialInviteEmail: widget.initialInviteEmail,
+                  ),
                 ),
               ),
             ),

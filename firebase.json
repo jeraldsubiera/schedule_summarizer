@@ -15,5 +15,8 @@
         "destination": "/index.html"
       }
     ]
+  },
+  "extensions": {
+    "send-email": "firebase/firestore-send-email@0.2.10"
   }
 }

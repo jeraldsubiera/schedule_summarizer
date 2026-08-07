@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'dart:async';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
 
 class ManagePlayersView extends StatefulWidget {
@@ -19,6 +20,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
   bool _isLoading = true;
   final _emailController = TextEditingController();
   String _selectedAddRole = 'Player';
+  String _currentUserEmail = '';
 
   String? _pendingDeleteEmail;
   Map<String, String>? _pendingDeleteUser;
@@ -59,15 +61,13 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
           final role = (fields['role'] != null)
               ? (fields['role']['stringValue'] as String? ?? 'Player')
               : 'Player';
-          if (role != 'Admin') {
+          if (role != 'Admin' && role != 'Member') {
             widget.onSessionExpired();
             return false;
           }
         }
       }
-    } catch (e) {
-      print("Admin session verification failed: $e");
-    }
+    } catch (_) {}
     return true;
   }
 
@@ -75,8 +75,11 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
     final valid = await _verifyAdminSession();
     if (!valid) return;
     if (!mounted) return;
+    final prefs = await SharedPreferences.getInstance();
+    final email = prefs.getString('login_email') ?? '';
     setState(() {
       _isLoading = true;
+      _currentUserEmail = email;
     });
     final users = await _fetchFirestoreUsers();
     if (!mounted) return;
@@ -150,17 +153,39 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
             'booleanValue': true
           };
           updateMask += '&updateMask.fieldPaths=admittedNotification';
+          fields['rejectedNotification'] = {
+            'booleanValue': false
+          };
+          updateMask += '&updateMask.fieldPaths=rejectedNotification';
+        } else if (role == 'Player') {
+          fields['rejectedNotification'] = {
+            'booleanValue': true
+          };
+          updateMask += '&updateMask.fieldPaths=rejectedNotification';
+          fields['demotedNotification'] = {
+            'booleanValue': false
+          };
+          updateMask += '&updateMask.fieldPaths=demotedNotification';
+          fields['admittedNotification'] = {
+            'booleanValue': false
+          };
+          updateMask += '&updateMask.fieldPaths=admittedNotification';
         }
-      }
-      if (role == 'Player') {
-        fields['demotedNotification'] = {
-          'booleanValue': true
-        };
-        updateMask += '&updateMask.fieldPaths=demotedNotification';
-        fields['admittedNotification'] = {
-          'booleanValue': false
-        };
-        updateMask += '&updateMask.fieldPaths=admittedNotification';
+      } else {
+        if (role == 'Player') {
+          fields['demotedNotification'] = {
+            'booleanValue': true
+          };
+          updateMask += '&updateMask.fieldPaths=demotedNotification';
+          fields['admittedNotification'] = {
+            'booleanValue': false
+          };
+          updateMask += '&updateMask.fieldPaths=admittedNotification';
+          fields['rejectedNotification'] = {
+            'booleanValue': false
+          };
+          updateMask += '&updateMask.fieldPaths=rejectedNotification';
+        }
       }
 
       final response = await http.patch(
@@ -196,6 +221,56 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
       return false;
     }
   }
+
+  Future<bool> _sendInvitationEmail(String toEmail, String deepLink) async {
+    final valid = await _verifyAdminSession();
+    if (!valid) {
+      print("Admin session verification failed.");
+      return false;
+    }
+
+    try {
+      final response = await http.post(
+        Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/mail?key=${widget.firebaseApiKey}'
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'fields': {
+            'to': {
+              'stringValue': toEmail
+            },
+            'from': {
+              'stringValue': _currentUserEmail
+            },
+            'message': {
+              'mapValue': {
+                'fields': {
+                  'subject': {
+                    'stringValue': 'Invitation to join Play Play Lah!'
+                  },
+                  'text': {
+                    'stringValue': 'Hello!\n\nYou have been invited to use the Play Play Lah Application.\n'
+                                   'Click the link below to accept the invitation and automatically be added as a Member:\n\n'
+                                   '$deepLink\n\n'
+                                   'Best regards,\n'
+                                   '$_currentUserEmail'
+                  }
+                }
+              }
+            }
+          }
+        })
+      ).timeout(const Duration(seconds: 5));
+      print("Firestore POST response status: ${response.statusCode}");
+      print("Firestore POST response body: ${response.body}");
+      return response.statusCode == 200;
+    } catch (e) {
+      print("Error sending invitation email: $e");
+      return false;
+    }
+  }
+
 
   void _startDeleteCountdown(Map<String, String> user) async {
     final valid = await _verifyAdminSession();
@@ -300,7 +375,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
             ),
             const SizedBox(height: 20),
 
-            // Add New Player Card
+            // Invite Player Card
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -314,7 +389,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'ADD NEW PLAYER',
+                    'INVITE PLAYER',
                     style: ShuttleTheme.labelCaps.copyWith(
                       color: ShuttleTheme.neonYellow,
                       fontSize: 10,
@@ -329,7 +404,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                           controller: _emailController,
                           style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
                           decoration: InputDecoration(
-                            hintText: 'Enter player email',
+                            hintText: 'Enter player email to invite',
                             hintStyle: ShuttleTheme.bodyMd.copyWith(
                               color: ShuttleTheme.onBackground.withOpacity(0.3),
                             ),
@@ -343,72 +418,66 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      DropdownButton<String>(
-                        value: _selectedAddRole,
-                        dropdownColor: ShuttleTheme.surfaceContainerLow,
-                        underline: Container(),
-                        style: ShuttleTheme.bodyMd.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
-                        items: <String>['Admin', 'Member', 'Player']
-                            .map<DropdownMenuItem<String>>((String value) {
-                          return DropdownMenuItem<String>(
-                            value: value,
-                            child: Text(
-                              value.toUpperCase(),
-                              style: TextStyle(
-                                color: value == 'Admin'
-                                    ? ShuttleTheme.neonPink
-                                    : value == 'Member'
-                                        ? ShuttleTheme.neonYellow
-                                        : ShuttleTheme.neonTeal,
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (String? newValue) {
-                          if (newValue != null) {
-                            setState(() {
-                              _selectedAddRole = newValue;
-                            });
-                          }
-                        },
-                      ),
-                      const SizedBox(width: 12),
                       IconButton(
-                        icon: const Icon(Icons.add, color: ShuttleTheme.neonYellow),
+                        icon: const Icon(Icons.mail_outline, color: ShuttleTheme.neonYellow),
                         onPressed: () async {
-                          final email = _emailController.text.trim();
-                          if (email.isEmpty || !email.contains('@')) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Please enter a valid email address.'),
-                                backgroundColor: ShuttleTheme.neonPink,
-                              ),
-                            );
-                            return;
-                          }
-                          setState(() {
-                            _isLoading = true;
-                          });
-                          final success = await _updateFirestoreUserRole(email, _selectedAddRole);
-                          if (success) {
-                            _emailController.clear();
-                            _loadUsers();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Added $email as $_selectedAddRole successfully!'),
-                                backgroundColor: ShuttleTheme.neonTeal,
-                              ),
-                            );
-                          } else {
+                          try {
+                            final email = _emailController.text.trim();
+                            if (email.isEmpty || !email.contains('@')) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Please enter a valid email address.'),
+                                  backgroundColor: ShuttleTheme.neonPink,
+                                ),
+                              );
+                              return;
+                            }
+                            
                             setState(() {
-                              _isLoading = false;
+                              _isLoading = true;
                             });
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Failed to add player.'),
-                                backgroundColor: ShuttleTheme.neonPink,
-                              ),
-                            );
+
+                            final origin = Uri.base.origin;
+                            final deepLink = '$origin/?invite=${Uri.encodeComponent(email)}';
+                            
+                            final success = await _sendInvitationEmail(email, deepLink);
+                            
+                            if (mounted) {
+                              setState(() {
+                                _isLoading = false;
+                              });
+                              
+                              if (success) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Invitation email sent to $email successfully.'),
+                                    backgroundColor: ShuttleTheme.neonTeal,
+                                  ),
+                                );
+                                _emailController.clear();
+                              } else {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Failed to send invitation email.'),
+                                    backgroundColor: ShuttleTheme.neonPink,
+                                  ),
+                                );
+                              }
+                            }
+                          } catch (e, stack) {
+                            print("Exception in invite onPressed: $e");
+                            print("Stack trace: $stack");
+                            if (mounted) {
+                              setState(() {
+                                _isLoading = false;
+                              });
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Error: $e'),
+                                  backgroundColor: ShuttleTheme.neonPink,
+                                ),
+                              );
+                            }
                           }
                         },
                       ),
@@ -460,7 +529,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      TextButton(
+                       TextButton(
                         onPressed: () async {
                           setState(() {
                             _isLoading = true;
@@ -493,6 +562,40 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                         ),
                         child: const Text('APPROVE'),
                       ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: () async {
+                          setState(() {
+                            _isLoading = true;
+                          });
+                          final success = await _updateFirestoreUserRole(email, 'Player', clearRequest: true);
+                          if (success) {
+                            _loadUsers();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Rejected membership request from $email.'),
+                                backgroundColor: ShuttleTheme.neonPink,
+                              ),
+                            );
+                          } else {
+                            setState(() {
+                              _isLoading = false;
+                            });
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Failed to reject admission.'),
+                                backgroundColor: ShuttleTheme.neonPink,
+                              ),
+                            );
+                          }
+                        },
+                        style: TextButton.styleFrom(
+                          foregroundColor: ShuttleTheme.neonPink,
+                          side: const BorderSide(color: ShuttleTheme.neonPink, width: 1.0),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        ),
+                        child: const Text('REJECT'),
+                      ),
                     ],
                   ),
                 );
@@ -518,7 +621,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                   child: CircularProgressIndicator(color: ShuttleTheme.neonPink),
                 ),
               )
-            else if (_users.where((u) => u['role'] == 'Admin' || u['role'] == 'Member').isEmpty)
+            else if (_users.where((u) => (u['role'] == 'Admin' || u['role'] == 'Member') && u['email'] != _currentUserEmail).isEmpty)
               Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 40.0),
@@ -531,7 +634,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                 ),
               )
             else
-              ..._users.where((u) => u['role'] == 'Admin' || u['role'] == 'Member').map((user) {
+              ..._users.where((u) => (u['role'] == 'Admin' || u['role'] == 'Member') && u['email'] != _currentUserEmail).map((user) {
                 final email = user['email'] ?? '';
                 final role = user['role'] ?? 'Player';
                 final nickname = user['nickname'] ?? '';

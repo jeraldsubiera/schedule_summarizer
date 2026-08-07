@@ -19,9 +19,11 @@ This skill is invoked to summarize the changes made today, formulate clear usage
      - A concise explanation of the change.
      - An explicit `[INSTRUCTIONS]:` section describing how to use or interact with the new behavior.
 
-3. **Modify the Codebase**:
-   - Edit the `defaultLogs` array in `lib/views/main_view.dart` to insert the new `ChangeLogEntry` records at the top (newest first).
-   - Ensure the auto-reset seen logic is in place in `lib/views/main_view.dart` so that a change in log length sets `_prefChangeLogsSeenKey` to `false` and triggers the exclamation mark icon indicator.
+3. **Save to Firestore**:
+   - Run the helper script to append the entry directly to Firestore:
+     ```bash
+     dart bin/add_changelog.dart "<date>" "<title>" "<description>"
+     ```
 
 4. **Verify and Deploy**:
    - Run `flutter analyze` and `flutter test` to ensure there are no compilation or logic errors.
