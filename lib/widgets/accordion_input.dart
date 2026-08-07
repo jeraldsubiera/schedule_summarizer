@@ -56,11 +56,6 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
       parent: _animationController,
       curve: Curves.easeInOut,
     );
-
-    if (widget.initialText.isNotEmpty) {
-      _isExpanded = true;
-      _animationController.value = 1.0;
-    }
   }
 
   @override
@@ -75,12 +70,6 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
     super.didUpdateWidget(oldWidget);
     if (widget.initialText != oldWidget.initialText) {
       _textController.text = widget.initialText;
-      if (widget.initialText.isNotEmpty && !_isExpanded) {
-        setState(() {
-          _isExpanded = true;
-        });
-        _animationController.forward();
-      }
     }
     if (widget.initialRemember != oldWidget.initialRemember) {
       _remember = widget.initialRemember;

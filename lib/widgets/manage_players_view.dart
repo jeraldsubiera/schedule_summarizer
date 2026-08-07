@@ -5,16 +5,16 @@ import 'dart:async';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../theme.dart';
 
-class ManageAthletesView extends StatefulWidget {
+class ManagePlayersView extends StatefulWidget {
   final String firebaseApiKey;
   final VoidCallback onSessionExpired;
-  const ManageAthletesView({Key? key, required this.firebaseApiKey, required this.onSessionExpired}) : super(key: key);
+  const ManagePlayersView({Key? key, required this.firebaseApiKey, required this.onSessionExpired}) : super(key: key);
 
   @override
-  State<ManageAthletesView> createState() => _ManageAthletesViewState();
+  State<ManagePlayersView> createState() => _ManagePlayersViewState();
 }
 
-class _ManageAthletesViewState extends State<ManageAthletesView> {
+class _ManagePlayersViewState extends State<ManagePlayersView> {
   List<Map<String, String>> _users = [];
   bool _isLoading = true;
   final _emailController = TextEditingController();
@@ -99,16 +99,25 @@ class _ManageAthletesViewState extends State<ManageAthletesView> {
             final namePath = doc['name'] as String;
             final email = namePath.split('/').last;
             final fields = doc['fields'] as Map<String, dynamic>?;
+            print("Firestore user fields for $email: $fields");
             final role = (fields != null && fields['role'] != null)
                 ? (fields['role']['stringValue'] as String? ?? 'Player')
                 : 'Player';
             final memberRequest = (fields != null && fields['memberRequest'] != null)
                 ? (fields['memberRequest']['booleanValue'] as bool? ?? false)
                 : false;
+            final nickname = (fields != null && fields['nickname'] != null)
+                ? (fields['nickname']['stringValue'] as String? ?? '')
+                : '';
+            final hideEmail = (fields != null && fields['hideEmail'] != null)
+                ? (fields['hideEmail']['booleanValue'] as bool? ?? false)
+                : false;
             return {
               'email': email,
               'role': role,
-              'memberRequest': memberRequest ? 'true' : 'false'
+              'memberRequest': memberRequest ? 'true' : 'false',
+              'nickname': nickname,
+              'hideEmail': hideEmail ? 'true' : 'false'
             };
           }).toList();
         }
@@ -281,7 +290,7 @@ class _ManageAthletesViewState extends State<ManageAthletesView> {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  'MANAGE ATHLETES',
+                  'MANAGE PLAYERS',
                   style: ShuttleTheme.headlineSm.copyWith(
                     color: ShuttleTheme.neonPink,
                     fontWeight: FontWeight.w900,
@@ -291,7 +300,7 @@ class _ManageAthletesViewState extends State<ManageAthletesView> {
             ),
             const SizedBox(height: 20),
 
-            // Add New Athlete Card
+            // Add New Player Card
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -305,7 +314,7 @@ class _ManageAthletesViewState extends State<ManageAthletesView> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'ADD NEW ATHLETE',
+                    'ADD NEW PLAYER',
                     style: ShuttleTheme.labelCaps.copyWith(
                       color: ShuttleTheme.neonYellow,
                       fontSize: 10,
@@ -320,7 +329,7 @@ class _ManageAthletesViewState extends State<ManageAthletesView> {
                           controller: _emailController,
                           style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
                           decoration: InputDecoration(
-                            hintText: 'Enter athlete email',
+                            hintText: 'Enter player email',
                             hintStyle: ShuttleTheme.bodyMd.copyWith(
                               color: ShuttleTheme.onBackground.withOpacity(0.3),
                             ),
@@ -396,7 +405,7 @@ class _ManageAthletesViewState extends State<ManageAthletesView> {
                             });
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('Failed to add athlete.'),
+                                content: Text('Failed to add player.'),
                                 backgroundColor: ShuttleTheme.neonPink,
                               ),
                             );
@@ -422,7 +431,11 @@ class _ManageAthletesViewState extends State<ManageAthletesView> {
               ),
               const SizedBox(height: 12),
               ..._users.where((u) => u['role'] == 'Player' && u['memberRequest'] == 'true').map((user) {
-                final email = user['email'] ?? '';
+                 final email = user['email'] ?? '';
+                 final nickname = user['nickname'] ?? '';
+                 final displayName = nickname.isNotEmpty
+                     ? '$nickname ($email)'
+                     : email;
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8.0),
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -432,13 +445,13 @@ class _ManageAthletesViewState extends State<ManageAthletesView> {
                     border: Border.all(
                       color: ShuttleTheme.neonYellow.withOpacity(0.3),
                       width: 1.0,
-                ),
-              ),
+                    ),
+                  ),
                   child: Row(
                     children: [
                       Expanded(
                         child: Text(
-                          email,
+                          displayName,
                           style: ShuttleTheme.bodyMd.copyWith(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
@@ -489,7 +502,7 @@ class _ManageAthletesViewState extends State<ManageAthletesView> {
 
             // Registered Athletes Section
             Text(
-              'REGISTERED ATHLETES',
+              'REGISTERED PLAYERS',
               style: ShuttleTheme.labelCaps.copyWith(
                 color: ShuttleTheme.neonTeal,
                 fontSize: 10,
@@ -510,7 +523,7 @@ class _ManageAthletesViewState extends State<ManageAthletesView> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 40.0),
                   child: Text(
-                    'No registered athletes found.',
+                    'No registered players found.',
                     style: ShuttleTheme.bodyMd.copyWith(
                       color: ShuttleTheme.onBackground.withOpacity(0.5),
                     ),
@@ -521,6 +534,10 @@ class _ManageAthletesViewState extends State<ManageAthletesView> {
               ..._users.where((u) => u['role'] == 'Admin' || u['role'] == 'Member').map((user) {
                 final email = user['email'] ?? '';
                 final role = user['role'] ?? 'Player';
+                final nickname = user['nickname'] ?? '';
+                final displayName = nickname.isNotEmpty
+                    ? '$nickname ($email)'
+                    : email;
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8.0),
@@ -537,7 +554,7 @@ class _ManageAthletesViewState extends State<ManageAthletesView> {
                     children: [
                       Expanded(
                         child: Text(
-                          email,
+                          displayName,
                           style: ShuttleTheme.bodyMd.copyWith(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
@@ -691,8 +708,12 @@ class _ManageAthletesViewState extends State<ManageAthletesView> {
               )
             else
               ..._users.where((u) => u['role'] == 'Player' && u['memberRequest'] != 'true').map((user) {
-                final email = user['email'] ?? '';
-                final role = user['role'] ?? 'Player';
+                 final email = user['email'] ?? '';
+                 final role = user['role'] ?? 'Player';
+                 final nickname = user['nickname'] ?? '';
+                 final displayName = nickname.isNotEmpty
+                     ? '$nickname ($email)'
+                     : email;
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8.0),
@@ -709,7 +730,7 @@ class _ManageAthletesViewState extends State<ManageAthletesView> {
                     children: [
                       Expanded(
                         child: Text(
-                          email,
+                          displayName,
                           style: ShuttleTheme.bodyMd.copyWith(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,

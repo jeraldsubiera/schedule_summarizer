@@ -10,7 +10,7 @@ import '../widgets/accordion_input.dart';
 import '../widgets/search_autocomplete.dart';
 import '../widgets/schedule_card.dart';
 import '../widgets/bottom_nav_bar.dart';
-import '../widgets/manage_athletes_view.dart';
+import '../widgets/manage_players_view.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../helpers/google_sso.dart';
 import 'package:http/http.dart' as http;
@@ -54,6 +54,8 @@ class _MainViewState extends State<MainView> {
   String? _loginPicture;
   String _userRole = 'Player';
   bool _memberRequest = false;
+  String _userNickname = '';
+  bool _userHideEmail = false;
 
   List<String> _notifications = [];
   bool _hasUnreadNotifications = false;
@@ -143,6 +145,21 @@ class _MainViewState extends State<MainView> {
     // Define the default logs with instructions
     final defaultLogs = [
       ChangeLogEntry(
+        date: '2026-08-07',
+        title: ' Profile Nicknames & Hide Email Option',
+        description: 'Implemented profile editing with unique Nicknames and a Hide Email option. Hiding email exposes only the unique Nickname to other players, while Admins always see both in the format Nickname (email).\n\n[INSTRUCTIONS]: Click your user profile avatar, enter a nickname, toggle Hide Email, and click SAVE PROFILE to sync with Firestore.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-07',
+        title: ' Renamed Athletes to Players',
+        description: 'Renamed all occurrences of the word "Athlete" to "Player" across the entire application interface, widget class names, bottom navigation labels, and hints.\n\n[INSTRUCTIONS]: Admins can select the "Manage Players" tab from the bottom navigation bar to manage registered members.',
+      ),
+      ChangeLogEntry(
+        date: '2026-08-07',
+        title: ' Paste Schedule Manual Accordion Control',
+        description: 'Removed the automatic auto-expand behavior of the "Paste Schedule" accordion box when raw text is changed or loaded.\n\n[INSTRUCTIONS]: The Paste Schedule accordion now remains manually controlled and will not expand on its own.',
+      ),
+      ChangeLogEntry(
         date: '2026-08-06',
         title: ' Real-time Notifications & Demotion Alerts',
         description: 'Implemented a background polling timer that updates alerts every 5 seconds. Added support for player demotion notifications when role changes to Player.\n\n[INSTRUCTIONS]: Click the Bell icon in the app bar to view real-time club admission status or role demotion alerts.',
@@ -150,7 +167,7 @@ class _MainViewState extends State<MainView> {
       ChangeLogEntry(
         date: '2026-08-06',
         title: ' Unadmitted Players Section',
-        description: 'Added a dedicated UNADMITTED PLAYERS section on the Manage Athlete dashboard, showing all players who have not requested club admission.\n\n[INSTRUCTIONS]: As Admin, navigate to Manage Athlete to promote unadmitted players directly to Member or Admin, or delete their accounts.',
+        description: 'Added a dedicated UNADMITTED PLAYERS section on the Manage Players dashboard, showing all players who have not requested club admission.\n\n[INSTRUCTIONS]: As Admin, navigate to Manage Players to promote unadmitted players directly to Member or Admin, or delete their accounts.',
       ),
       ChangeLogEntry(
         date: '2026-08-06',
@@ -270,6 +287,8 @@ class _MainViewState extends State<MainView> {
     final String? loginPicture = prefs.getString('login_picture');
     final String userRole = prefs.getString('login_role') ?? 'Player';
     final bool memberRequest = prefs.getBool('login_member_request') ?? false;
+    final String nickname = prefs.getString('login_nickname') ?? '';
+    final bool hideEmail = prefs.getBool('login_hide_email') ?? false;
 
     String? resolvedPicture = loginPicture;
     if (isLoggedIn && (resolvedPicture == null || resolvedPicture.isEmpty)) {
@@ -301,6 +320,8 @@ class _MainViewState extends State<MainView> {
       _loginPicture = resolvedPicture;
       _userRole = userRole;
       _memberRequest = memberRequest;
+      _userNickname = nickname;
+      _userHideEmail = hideEmail;
       _rememberSchedule = prefs.getBool(_prefRememberKey) ?? false;
       if (_rememberSchedule) {
         _pastedText = prefs.getString(_prefPastedTextKey) ?? '';
@@ -335,15 +356,21 @@ class _MainViewState extends State<MainView> {
         if (fields != null) {
           final roleVal = fields['role'] != null ? (fields['role']['stringValue'] as String?) : null;
           final reqVal = fields['memberRequest'] != null ? (fields['memberRequest']['booleanValue'] as bool? ?? false) : false;
+          final nickVal = fields['nickname'] != null ? (fields['nickname']['stringValue'] as String? ?? '') : '';
+          final hideEmailVal = fields['hideEmail'] != null ? (fields['hideEmail']['booleanValue'] as bool? ?? false) : false;
           final prefs = await SharedPreferences.getInstance();
           if (roleVal != null) {
             await prefs.setString('login_role', roleVal);
           }
           await prefs.setBool('login_member_request', reqVal);
+          await prefs.setString('login_nickname', nickVal);
+          await prefs.setBool('login_hide_email', hideEmailVal);
           if (mounted) {
             setState(() {
               if (roleVal != null) _userRole = roleVal;
               _memberRequest = reqVal;
+              _userNickname = nickVal;
+              _userHideEmail = hideEmailVal;
             });
           }
         }
@@ -1059,7 +1086,7 @@ class _MainViewState extends State<MainView> {
         return _buildChangelogsTab();
       case 2:
         return _userRole == 'Admin'
-            ? ManageAthletesView(
+            ? ManagePlayersView(
                 firebaseApiKey: _firebaseApiKey,
                 onSessionExpired: _forceLogoutDeletedUser,
               )
@@ -1489,6 +1516,8 @@ class _MainViewState extends State<MainView> {
   }
 
   Future<void> _handleLogin(String provider, String name, {String? email, String? picture}) async {
+    _userNickname = '';
+    _userHideEmail = false;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('is_logged_in', true);
     await prefs.setString('logged_in_user', name);
@@ -1532,6 +1561,12 @@ class _MainViewState extends State<MainView> {
             if (fields['memberRequest'] != null) {
               _memberRequest = fields['memberRequest']['booleanValue'] as bool? ?? false;
             }
+            if (fields['nickname'] != null) {
+              _userNickname = fields['nickname']['stringValue'] as String? ?? '';
+            }
+            if (fields['hideEmail'] != null) {
+              _userHideEmail = fields['hideEmail']['booleanValue'] as bool? ?? false;
+            }
           }
         } else if (response.statusCode == 404) {
           // Auto register since they don't exist yet
@@ -1545,6 +1580,8 @@ class _MainViewState extends State<MainView> {
     }
     await prefs.setString('login_role', userRole);
     await prefs.setBool('login_member_request', _memberRequest);
+    await prefs.setString('login_nickname', _userNickname);
+    await prefs.setBool('login_hide_email', _userHideEmail);
 
     setState(() {
       _isLoggedIn = true;
@@ -1553,6 +1590,8 @@ class _MainViewState extends State<MainView> {
       _loginEmail = email;
       _loginPicture = resolvedPicture.isNotEmpty ? resolvedPicture : null;
       _userRole = userRole;
+      _userNickname = _userNickname;
+      _userHideEmail = _userHideEmail;
     });
 
     _startNotificationPolling();
@@ -1924,6 +1963,10 @@ class _MainViewState extends State<MainView> {
     if (!sessionValid) return;
     if (!mounted) return;
 
+    final nicknameController = TextEditingController(text: _userNickname);
+    bool hideEmailTemp = _userHideEmail;
+    bool isSavingProfile = false;
+
     showDialog(
       context: context,
       builder: (context) {
@@ -1948,7 +1991,7 @@ class _MainViewState extends State<MainView> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    _isLoggedIn ? 'ATHLETE DETAILS' : 'ATHLETE PROFILE',
+                    _isLoggedIn ? 'PLAYER DETAILS' : 'PLAYER PROFILE',
                     style: ShuttleTheme.headlineSm.copyWith(
                       color: _isLoggedIn ? _getProviderColor(_loginProvider) : ShuttleTheme.neonPink,
                       fontWeight: FontWeight.w900,
@@ -2077,6 +2120,171 @@ class _MainViewState extends State<MainView> {
                           ),
                           const SizedBox(height: 12),
                         ],
+                        if (_isLoggedIn) ...[
+                          const Divider(color: Colors.white10),
+                          const SizedBox(height: 12),
+                          Text(
+                            'PROFILE DETAILS',
+                            style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonTeal, fontSize: 8),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: nicknameController,
+                            style: const TextStyle(color: Colors.white),
+                            decoration: InputDecoration(
+                              labelText: 'Nickname',
+                              labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                              enabledBorder: OutlineInputBorder(
+                                borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                              ),
+                              focusedBorder: const OutlineInputBorder(
+                                borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Checkbox(
+                                value: hideEmailTemp,
+                                activeColor: ShuttleTheme.neonTeal,
+                                checkColor: Colors.black,
+                                onChanged: (bool? val) {
+                                  if (val != null) {
+                                    setStateDialog(() {
+                                      hideEmailTemp = val;
+                                    });
+                                  }
+                                },
+                              ),
+                              Text(
+                                'Hide my email from others',
+                                style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          if (isSavingProfile)
+                            const Center(child: CircularProgressIndicator(color: ShuttleTheme.neonTeal))
+                          else
+                            ElevatedButton(
+                              onPressed: () async {
+                                final email = _loginEmail;
+                                if (email == null || email.isEmpty) return;
+
+                                final nick = nicknameController.text.trim();
+                                if (hideEmailTemp && nick.isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Nickname is required when hiding email.'),
+                                      backgroundColor: ShuttleTheme.neonPink,
+                                    ),
+                                  );
+                                  return;
+                                }
+
+                                setStateDialog(() {
+                                  isSavingProfile = true;
+                                });
+
+                                try {
+                                  // 1. Check uniqueness of the nickname
+                                  if (nick.isNotEmpty) {
+                                    final response = await http.get(Uri.parse(
+                                      'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users?key=$_firebaseApiKey'
+                                    )).timeout(const Duration(seconds: 5));
+
+                                    if (response.statusCode == 200) {
+                                      final data = jsonDecode(response.body);
+                                      final docs = data['documents'] as List<dynamic>?;
+                                      if (docs != null) {
+                                        bool taken = false;
+                                        for (var doc in docs) {
+                                          final namePath = doc['name'] as String;
+                                          final docEmail = namePath.split('/').last;
+                                          if (docEmail != email) {
+                                            final fields = doc['fields'] as Map<String, dynamic>?;
+                                            if (fields != null && fields['nickname'] != null) {
+                                              final existingNick = fields['nickname']['stringValue'] as String?;
+                                              if (existingNick != null && existingNick.toLowerCase() == nick.toLowerCase()) {
+                                                taken = true;
+                                                break;
+                                              }
+                                            }
+                                          }
+                                        }
+                                        if (taken) {
+                                          setStateDialog(() {
+                                            isSavingProfile = false;
+                                          });
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(
+                                              content: Text("Nickname '$nick' is already taken. Please choose another."),
+                                              backgroundColor: ShuttleTheme.neonPink,
+                                            ),
+                                          );
+                                          return;
+                                        }
+                                      }
+                                    }
+                                  }
+
+                                  // 2. Patch Firestore user document
+                                  final encodedEmail = Uri.encodeComponent(email);
+                                  final updateMask = 'updateMask.fieldPaths=nickname&updateMask.fieldPaths=hideEmail';
+                                  final patchResponse = await http.patch(
+                                    Uri.parse(
+                                      'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?$updateMask&key=$_firebaseApiKey'
+                                    ),
+                                    headers: {'Content-Type': 'application/json'},
+                                    body: jsonEncode({
+                                      'fields': {
+                                        'nickname': { 'stringValue': nick },
+                                        'hideEmail': { 'booleanValue': hideEmailTemp }
+                                      }
+                                    })
+                                  ).timeout(const Duration(seconds: 5));
+
+                                  if (patchResponse.statusCode == 200) {
+                                    final prefs = await SharedPreferences.getInstance();
+                                    await prefs.setString('login_nickname', nick);
+                                    await prefs.setBool('login_hide_email', hideEmailTemp);
+
+                                    setState(() {
+                                      _userNickname = nick;
+                                      _userHideEmail = hideEmailTemp;
+                                    });
+
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Profile saved successfully!'),
+                                        backgroundColor: ShuttleTheme.neonTeal,
+                                      ),
+                                    );
+                                  } else {
+                                    throw Exception("Firestore patch error");
+                                  }
+                                } catch (e) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text('Failed to save profile: $e'),
+                                      backgroundColor: ShuttleTheme.neonPink,
+                                    ),
+                                  );
+                                } finally {
+                                  setStateDialog(() {
+                                    isSavingProfile = false;
+                                  });
+                                }
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: ShuttleTheme.neonTeal,
+                                foregroundColor: Colors.black,
+                                minimumSize: const Size(double.infinity, 36),
+                              ),
+                              child: const Text('SAVE PROFILE'),
+                            ),
+                        ],
                         const Divider(color: Colors.white10),
                         const SizedBox(height: 8),
                         Text(
@@ -2147,7 +2355,7 @@ class _MainViewState extends State<MainView> {
                               provider: 'Google Sign In',
                               icon: Icons.g_mobiledata,
                               color: ShuttleTheme.neonYellow,
-                              onTap: () => _handleMockLogin('Google', 'Google Athlete'),
+                              onTap: () => _handleMockLogin('Google', 'Google Player'),
                             ),
                             const SizedBox(height: 12),
                             _buildSSOButton(
@@ -2217,7 +2425,7 @@ class _MainViewState extends State<MainView> {
     );
   }
 
-  void _showManageAthletesDialog() {
+  void _showManagePlayersDialog() {
     List<Map<String, String>> _users = [];
     bool _isLoading = true;
     final _emailController = TextEditingController();
@@ -2263,8 +2471,8 @@ class _MainViewState extends State<MainView> {
                     size: 28,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    'MANAGE ATHLETES',
+                   Text(
+                    'MANAGE PLAYERS',
                     style: ShuttleTheme.headlineSm.copyWith(
                       color: ShuttleTheme.neonPink,
                       fontWeight: FontWeight.w900,
@@ -2278,9 +2486,9 @@ class _MainViewState extends State<MainView> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Add New Athlete Section
+                    // Add New Player Section
                     Text(
-                      'ADD NEW ATHLETE',
+                      'ADD NEW PLAYER',
                       style: ShuttleTheme.labelCaps.copyWith(
                         color: ShuttleTheme.neonYellow,
                         fontSize: 8,
@@ -2295,7 +2503,7 @@ class _MainViewState extends State<MainView> {
                             controller: _emailController,
                             style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
                             decoration: InputDecoration(
-                              hintText: 'Enter athlete email',
+                              hintText: 'Enter player email',
                               hintStyle: ShuttleTheme.bodyMd.copyWith(
                                 color: ShuttleTheme.onBackground.withOpacity(0.3),
                               ),
@@ -2371,7 +2579,7 @@ class _MainViewState extends State<MainView> {
                               });
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                  content: Text('Failed to add athlete.'),
+                                  content: Text('Failed to add player.'),
                                   backgroundColor: ShuttleTheme.neonPink,
                                 ),
                               );
@@ -2384,7 +2592,7 @@ class _MainViewState extends State<MainView> {
                     const Divider(color: Colors.white10),
                     const SizedBox(height: 12),
                     Text(
-                      'REGISTERED ATHLETES',
+                      'REGISTERED PLAYERS',
                       style: ShuttleTheme.labelCaps.copyWith(
                         color: ShuttleTheme.neonTeal,
                         fontSize: 8,
@@ -2404,7 +2612,7 @@ class _MainViewState extends State<MainView> {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 24.0),
                           child: Text(
-                            'No registered athletes found.',
+                            'No registered players found.',
                             style: ShuttleTheme.bodyMd.copyWith(
                               color: ShuttleTheme.onBackground.withOpacity(0.5),
                             ),
@@ -2420,6 +2628,10 @@ class _MainViewState extends State<MainView> {
                             final user = _users[index];
                             final email = user['email'] ?? '';
                             final role = user['role'] ?? 'Player';
+                            final nickname = user['nickname'] ?? '';
+                            final displayName = nickname.isNotEmpty
+                                ? '$nickname ($email)'
+                                : email;
 
                             return Container(
                               margin: const EdgeInsets.only(bottom: 8.0),
@@ -2436,7 +2648,7 @@ class _MainViewState extends State<MainView> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      email,
+                                      displayName,
                                       style: ShuttleTheme.bodyMd.copyWith(
                                         color: Colors.white,
                                         fontWeight: FontWeight.bold,
@@ -2539,10 +2751,14 @@ class _MainViewState extends State<MainView> {
             final namePath = doc['name'] as String;
             final email = namePath.split('/').last;
             final fields = doc['fields'] as Map<String, dynamic>?;
+            print("main_view Firestore user fields for $email: $fields");
             final role = (fields != null && fields['role'] != null)
                 ? (fields['role']['stringValue'] as String? ?? 'Player')
                 : 'Player';
-            return {'email': email, 'role': role};
+            final nickname = (fields != null && fields['nickname'] != null)
+                ? (fields['nickname']['stringValue'] as String? ?? '')
+                : '';
+            return {'email': email, 'role': role, 'nickname': nickname};
           }).toList();
         }
       }

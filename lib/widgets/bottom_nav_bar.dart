@@ -46,7 +46,7 @@ class BottomNavBar extends StatelessWidget {
               index: 2,
               icon: isAdmin ? Icons.admin_panel_settings_outlined : Icons.help_outline_outlined,
               activeIcon: isAdmin ? Icons.admin_panel_settings : Icons.help_outline,
-              label: isAdmin ? 'Manage Athlete' : 'Info',
+              label: isAdmin ? 'Manage Players' : 'Info',
             ),
           ],
         ),
