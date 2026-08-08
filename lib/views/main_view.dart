@@ -69,6 +69,14 @@ class _MainViewState extends State<MainView> {
   bool _showWhatsappRemindersSection = true;
   bool _showWhatsappRemindersForMembers = false;
 
+  final TextEditingController _createDateController = TextEditingController();
+  final TextEditingController _createTimeController = TextEditingController();
+  final TextEditingController _createLocationController = TextEditingController();
+  final TextEditingController _createCourtController = TextEditingController();
+  final TextEditingController _createPriceController = TextEditingController();
+  final TextEditingController _createMaxPlayersController = TextEditingController(text: '4');
+  String _createSelectedStatus = 'draft';
+
   List<String> _notifications = [];
   bool _hasUnreadNotifications = false;
 
@@ -146,6 +154,12 @@ class _MainViewState extends State<MainView> {
 
   @override
   void dispose() {
+    _createDateController.dispose();
+    _createTimeController.dispose();
+    _createLocationController.dispose();
+    _createCourtController.dispose();
+    _createPriceController.dispose();
+    _createMaxPlayersController.dispose();
     _textIntentSub?.cancel();
     _undoTimer?.cancel();
     _notificationSyncTimer?.cancel();
@@ -242,16 +256,27 @@ class _MainViewState extends State<MainView> {
       _sentReminderKeys = sentSet;
       _showWhatsappRemindersSection = prefs.getBool('show_whatsapp_reminders_section') ?? true;
       _rememberSchedule = prefs.getBool(_prefRememberKey) ?? false;
+      final List<BadmintonSession> localPastedSessions;
       if (_rememberSchedule) {
         _pastedText = prefs.getString(_prefPastedTextKey) ?? '';
         final sessionsJson = prefs.getString(_prefSessionsKey) ?? '';
         if (sessionsJson.isNotEmpty) {
-          _sessions = BadmintonSession.decodeList(sessionsJson);
+          localPastedSessions = BadmintonSession.decodeList(sessionsJson).where((s) => s.firestoreId == null).toList();
         } else {
-          _sessions = [];
+          localPastedSessions = [];
         }
       } else {
-        _sessions = [];
+        localPastedSessions = [];
+      }
+      _sessions = localPastedSessions;
+    });
+
+    _fetchSchedulesFromFirestore().then((firestoreSchedules) {
+      if (mounted) {
+        setState(() {
+          final localPasted = _sessions.where((s) => s.firestoreId == null).toList();
+          _sessions = [...localPasted, ...firestoreSchedules];
+        });
       }
     });
 
@@ -551,7 +576,9 @@ class _MainViewState extends State<MainView> {
     setState(() {
       _pastedText = text;
       _rememberSchedule = remember;
-      _sessions = ParserEngine.parse(text);
+      final createdSchedules = _sessions.where((s) => s.firestoreId != null).toList();
+      final parsed = ParserEngine.parse(text);
+      _sessions = [...parsed, ...createdSchedules];
     });
     _savePreferences();
     
@@ -588,18 +615,17 @@ class _MainViewState extends State<MainView> {
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefPastedTextKey);
-    await prefs.remove(_prefSessionsKey);
     await prefs.setBool(_prefRememberKey, false);
 
     setState(() {
       _pastedText = '';
       _rememberSchedule = false;
-      // Clear parsed sessions so summarized schedule is empty
-      _sessions = [];
-      // Reset search and filters
+      _sessions = _sessions.where((s) => s.firestoreId != null).toList();
       _searchQuery = '';
       _filterIncompleteRoster = false;
     });
+
+    await prefs.setString(_prefSessionsKey, BadmintonSession.encodeList(_sessions));
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -637,6 +663,10 @@ class _MainViewState extends State<MainView> {
   List<BadmintonSession> _getFilteredSessions() {
     List<BadmintonSession> filtered = _sessions;
 
+    if (_userRole != 'Admin') {
+      filtered = filtered.where((session) => session.status == 'released').toList();
+    }
+
     if (_filterIncompleteRoster) {
       filtered = filtered.where((session) => session.isIncomplete).toList();
     }
@@ -654,17 +684,78 @@ class _MainViewState extends State<MainView> {
     return filtered;
   }
 
-  void _addPendingPlayerToSession(BadmintonSession session, String playerName) async {
+  void _releaseSession(BadmintonSession session) async {
     final sessionValid = await _validateSessionAndPermissions();
     if (!sessionValid) return;
 
     setState(() {
-      final newPending = List<String>.from(session.pendingPlayers)..add(playerName);
-      final updatedSession = session.copyWith(pendingPlayers: newPending);
-      
       final index = _sessions.indexOf(session);
       if (index != -1) {
+        _sessions[index] = session.copyWith(status: 'released');
+      }
+      final buffer = StringBuffer();
+      for (var s in _sessions) {
+        buffer.writeln(s.toRawTextBlock());
+        buffer.writeln();
+      }
+      _pastedText = buffer.toString();
+    });
+    await _savePreferences();
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Schedule released successfully! It is now visible to all members.'),
+        backgroundColor: ShuttleTheme.neonTeal,
+      ),
+    );
+  }
+
+  Future<BadmintonSession?> _syncSingleScheduleFromFirestore(BadmintonSession session) async {
+    if (session.firestoreId == null) return session;
+    try {
+      final response = await http.get(
+        Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/${session.firestoreId}?key=$_firebaseApiKey'
+        )
+      ).timeout(const Duration(seconds: 4));
+      if (response.statusCode == 200) {
+        final doc = jsonDecode(response.body);
+        final fields = doc['fields'] as Map?;
+        if (fields != null && fields['jsonString'] != null) {
+          final jsonStr = fields['jsonString']['stringValue'] as String;
+          final sessionMap = jsonDecode(jsonStr) as Map<String, dynamic>;
+          sessionMap['firestoreId'] = session.firestoreId;
+          final updated = BadmintonSession.fromJson(sessionMap);
+          
+          setState(() {
+            final idx = _sessions.indexWhere((s) => s.firestoreId == session.firestoreId);
+            if (idx != -1) {
+              _sessions[idx] = updated;
+            }
+          });
+          return updated;
+        }
+      }
+    } catch (e) {
+      print("Failed to sync single schedule: $e");
+    }
+    return session;
+  }
+
+  void _addPendingPlayerToSession(BadmintonSession session, String playerName) async {
+    final sessionValid = await _validateSessionAndPermissions();
+    if (!sessionValid) return;
+
+    final latestSession = await _syncSingleScheduleFromFirestore(session) ?? session;
+
+    setState(() {
+      final newPending = List<String>.from(latestSession.pendingPlayers)..add(playerName);
+      final updatedSession = latestSession.copyWith(pendingPlayers: newPending);
+      
+      final index = _sessions.indexWhere((s) => s.firestoreId == latestSession.firestoreId && s.date == latestSession.date && s.time == latestSession.time);
+      if (index != -1) {
         _sessions[index] = updatedSession;
+        _saveUpdatedSession(updatedSession);
       }
       
       final buffer = StringBuffer();
@@ -692,19 +783,75 @@ class _MainViewState extends State<MainView> {
     final sessionValid = await _validateSessionAndPermissions();
     if (!sessionValid) return;
 
+    final latestSession = await _syncSingleScheduleFromFirestore(session) ?? session;
+
+    int targetIndex = index;
+    if (index >= 0 && index < latestSession.players.length && latestSession.players[index].isNotEmpty) {
+      final firstEmptyIdx = latestSession.players.indexOf('');
+      if (firstEmptyIdx != -1) {
+        targetIndex = firstEmptyIdx;
+      } else {
+        targetIndex = -1;
+      }
+    }
+
+    if (targetIndex == -1) {
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (context) {
+            return AlertDialog(
+              backgroundColor: ShuttleTheme.surfaceContainerLowest,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+                side: const BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+              ),
+              title: Text(
+                'ROSTER FULL',
+                style: ShuttleTheme.headlineSm.copyWith(color: ShuttleTheme.neonPink, fontWeight: FontWeight.w900),
+              ),
+              content: Text(
+                'The regular roster for this session is already full. Would you like to join the pending roster instead?',
+                style: ShuttleTheme.bodyMd,
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text('CANCEL', style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.6))),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    _addPendingPlayerToSession(latestSession, playerName);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: ShuttleTheme.neonTeal,
+                    foregroundColor: Colors.black,
+                  ),
+                  child: const Text('JOIN PENDING'),
+                ),
+              ],
+            );
+          },
+        );
+      }
+      return;
+    }
+
     setState(() {
-      final indexInSessions = _sessions.indexOf(session);
+      final indexInSessions = _sessions.indexWhere((s) => s.firestoreId == latestSession.firestoreId && s.date == latestSession.date && s.time == latestSession.time);
       if (indexInSessions == -1) return;
 
       final currentSession = _sessions[indexInSessions];
-      final newPlayers = List<String>.from(currentSession.players);
+      final newPlayers = List<String>.from(latestSession.players);
       
-      if (index >= 0 && index < newPlayers.length) {
-        newPlayers[index] = playerName;
+      if (targetIndex >= 0 && targetIndex < newPlayers.length) {
+        newPlayers[targetIndex] = playerName;
       }
       
       final updatedSession = currentSession.copyWith(players: newPlayers);
       _sessions[indexInSessions] = updatedSession;
+      _saveUpdatedSession(updatedSession);
       
       final buffer = StringBuffer();
       for (int i = 0; i < _sessions.length; i++) {
@@ -727,20 +874,19 @@ class _MainViewState extends State<MainView> {
     if (!sessionValid) return;
 
     final String oldText = _pastedText;
+    final latestSession = await _syncSingleScheduleFromFirestore(session) ?? session;
 
     setState(() {
-      final index = _sessions.indexOf(session);
+      final index = _sessions.indexWhere((s) => s.firestoreId == latestSession.firestoreId && s.date == latestSession.date && s.time == latestSession.time);
       if (index == -1) return;
 
       final currentSession = _sessions[index];
       BadmintonSession updatedSession;
 
       if (isPending) {
-        // Pending roster: remove and re-order (just remove from list)
         final newPending = List<String>.from(currentSession.pendingPlayers)..remove(playerName);
         updatedSession = currentSession.copyWith(pendingPlayers: newPending);
       } else {
-        // Regular roster: replace name with empty string to keep numbering
         final newPlayers = List<String>.from(currentSession.players);
         final playerIndex = newPlayers.indexOf(playerName);
         if (playerIndex != -1) {
@@ -750,6 +896,7 @@ class _MainViewState extends State<MainView> {
       }
 
       _sessions[index] = updatedSession;
+      _saveUpdatedSession(updatedSession);
 
       // Rebuild the raw text block representation of the schedule
       final buffer = StringBuffer();
@@ -945,6 +1092,41 @@ class _MainViewState extends State<MainView> {
                         clipBehavior: Clip.none,
                         children: [
                           const Icon(
+                            Icons.article_outlined,
+                            color: Colors.white,
+                            size: 24,
+                          ),
+                          if (!_changeLogsSeen)
+                            Positioned(
+                              right: -2,
+                              top: -2,
+                              child: Container(
+                                width: 8,
+                                height: 8,
+                                decoration: const BoxDecoration(
+                                  color: ShuttleTheme.neonYellow,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: () {
+                        setState(() {
+                          _changeLogsSeen = true;
+                          _markChangelogsAsSeen();
+                        });
+                        _showChangelogsDialog();
+                      },
+                    ),
+                    const SizedBox(width: 16),
+                    IconButton(
+                      icon: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          const Icon(
                             Icons.notifications_outlined,
                             color: Colors.white,
                             size: 24,
@@ -1008,15 +1190,10 @@ class _MainViewState extends State<MainView> {
       ),
       bottomNavigationBar: BottomNavBar(
         currentIndex: _currentTab,
-        showChangelogsBadge: !_changeLogsSeen,
         isAdmin: _userRole == 'Admin',
         onTap: (index) {
           setState(() {
             _currentTab = index;
-            if (index == 1) {
-              _changeLogsSeen = true;
-              _markChangelogsAsSeen();
-            }
           });
         },
       ),
@@ -1026,21 +1203,325 @@ class _MainViewState extends State<MainView> {
   bool get _hasWriteAccess => _isLoggedIn && (_userRole == 'Admin' || _userRole == 'Member');
 
   Widget _buildBody() {
-    switch (_currentTab) {
-      case 0:
-        return _buildScheduleTab();
-      case 1:
-        return _buildChangelogsTab();
-      case 2:
-        return _userRole == 'Admin'
-            ? ManagePlayersView(
-                firebaseApiKey: _firebaseApiKey,
-                onSessionExpired: _forceLogoutDeletedUser,
-              )
-            : _buildInfoTab();
-      default:
-        return _buildScheduleTab();
+    if (_userRole == 'Admin') {
+      switch (_currentTab) {
+        case 0:
+          return _buildScheduleTab();
+        case 1:
+          return _buildCreateScheduleScreen();
+        case 2:
+          return ManagePlayersView(
+            firebaseApiKey: _firebaseApiKey,
+            onSessionExpired: _forceLogoutDeletedUser,
+          );
+        default:
+          return _buildScheduleTab();
+      }
+    } else {
+      switch (_currentTab) {
+        case 0:
+          return _buildScheduleTab();
+        case 1:
+          return _buildInfoTab();
+        default:
+          return _buildScheduleTab();
+      }
     }
+  }
+
+  Widget _buildCreateScheduleScreen() {
+    return StatefulBuilder(
+      builder: (context, setStateScreen) {
+        return ListView(
+          padding: const EdgeInsets.all(ShuttleTheme.marginMobile),
+          children: [
+            Text(
+              'CREATE NEW SCHEDULE',
+              style: ShuttleTheme.headlineMd.copyWith(
+                color: ShuttleTheme.neonPink,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: ShuttleTheme.md),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: ShuttleTheme.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+                border: Border.all(color: ShuttleTheme.neonTeal.withOpacity(0.2), width: 1.2),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: _createDateController,
+                    readOnly: true,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      labelText: 'Date (tap to select)',
+                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                      suffixIcon: const Icon(Icons.calendar_today, color: ShuttleTheme.neonPink),
+                      enabledBorder: OutlineInputBorder(
+                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                      ),
+                      focusedBorder: const OutlineInputBorder(
+                        borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                      ),
+                    ),
+                    onTap: () async {
+                      final DateTime? picked = await showDatePicker(
+                        context: context,
+                        initialDate: DateTime.now(),
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime(2030),
+                        builder: (context, child) {
+                          return Theme(
+                            data: Theme.of(context).copyWith(
+                              colorScheme: const ColorScheme.dark(
+                                primary: ShuttleTheme.neonTeal,
+                                onPrimary: Colors.black,
+                                surface: ShuttleTheme.surfaceContainerLowest,
+                                onSurface: Colors.white,
+                              ),
+                            ),
+                            child: child!,
+                          );
+                        },
+                      );
+                      if (picked != null) {
+                        final List<String> months = [
+                          'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                          'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+                        ];
+                        final List<String> weekdays = [
+                          'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'
+                        ];
+                        final monthStr = months[picked.month - 1];
+                        final weekdayStr = weekdays[picked.weekday - 1];
+                        _createDateController.text = '$monthStr ${picked.day}, $weekdayStr';
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _createTimeController,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      labelText: 'Time (e.g. 2pm - 5pm)',
+                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                      enabledBorder: OutlineInputBorder(
+                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                      ),
+                      focusedBorder: const OutlineInputBorder(
+                        borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _createLocationController,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      labelText: 'Location (e.g. Pek Kio CC)',
+                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                      enabledBorder: OutlineInputBorder(
+                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                      ),
+                      focusedBorder: const OutlineInputBorder(
+                        borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _createCourtController,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      labelText: 'Court (e.g. Court 3)',
+                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                      enabledBorder: OutlineInputBorder(
+                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                      ),
+                      focusedBorder: const OutlineInputBorder(
+                        borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _createPriceController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      labelText: 'Price RM (e.g. 15.00)',
+                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                      enabledBorder: OutlineInputBorder(
+                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                      ),
+                      focusedBorder: const OutlineInputBorder(
+                        borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _createMaxPlayersController,
+                    keyboardType: TextInputType.number,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      labelText: 'Max Players (e.g. 4)',
+                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                      enabledBorder: OutlineInputBorder(
+                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                      ),
+                      focusedBorder: const OutlineInputBorder(
+                        borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    value: _createSelectedStatus,
+                    dropdownColor: ShuttleTheme.surfaceContainerLowest,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      labelText: 'Status',
+                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                      enabledBorder: OutlineInputBorder(
+                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                      ),
+                      focusedBorder: const OutlineInputBorder(
+                        borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                      ),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'draft', child: Text('DRAFT')),
+                      DropdownMenuItem(value: 'released', child: Text('RELEASED')),
+                    ],
+                    onChanged: (val) {
+                      if (val != null) {
+                        setStateScreen(() {
+                          _createSelectedStatus = val;
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () async {
+                        final date = _createDateController.text.trim();
+                        final time = _createTimeController.text.trim();
+                        final location = _createLocationController.text.trim();
+                        final court = _createCourtController.text.trim();
+                        final price = double.tryParse(_createPriceController.text.trim()) ?? 0.0;
+                        final maxP = int.tryParse(_createMaxPlayersController.text.trim()) ?? 4;
+
+                        if (date.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Date cannot be empty.'),
+                              backgroundColor: ShuttleTheme.neonPink,
+                            ),
+                          );
+                          return;
+                        }
+
+                        String month = 'UPCOMING';
+                        final monthRegex = RegExp(r'\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b', caseSensitive: false);
+                        final monthMatch = monthRegex.firstMatch(date);
+                        if (monthMatch != null) {
+                          final rawMonth = monthMatch.group(1)!.toUpperCase();
+                          month = rawMonth.substring(0, rawMonth.length > 4 ? 4 : rawMonth.length);
+                          if (month == 'JUNE') month = 'JUNE';
+                        }
+
+                        final newSession = BadmintonSession(
+                          date: date,
+                          time: time.isEmpty ? 'TBD' : time,
+                          location: location.isEmpty ? 'Badminton Court' : location,
+                          court: court.isEmpty ? '1 court' : court,
+                          players: List.filled(maxP, ''),
+                          pendingPlayers: [],
+                          month: month,
+                          isIncomplete: true,
+                          maxPlayers: maxP,
+                          price: price > 0 ? price : null,
+                          status: _createSelectedStatus,
+                        );
+
+                        final docId = await _saveScheduleToFirestore(newSession);
+                        if (docId == null) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Failed to save schedule to Firestore. Check connection.'),
+                                backgroundColor: ShuttleTheme.neonPink,
+                              ),
+                            );
+                          }
+                          return;
+                        }
+
+                        final sessionWithId = newSession.copyWith(firestoreId: docId);
+
+                        setState(() {
+                          _sessions.add(sessionWithId);
+                          _rememberSchedule = true;
+                          
+                          // Rebuild _pastedText only from pasted/parsed sessions (where firestoreId == null)
+                          final localPasted = _sessions.where((s) => s.firestoreId == null).toList();
+                          final buffer = StringBuffer();
+                          for (var s in localPasted) {
+                            buffer.writeln(s.toRawTextBlock());
+                            buffer.writeln();
+                          }
+                          _pastedText = buffer.toString();
+                          
+                          _createDateController.clear();
+                          _createTimeController.clear();
+                          _createLocationController.clear();
+                          _createCourtController.clear();
+                          _createPriceController.clear();
+                          _createMaxPlayersController.text = '4';
+                          _createSelectedStatus = 'draft';
+                          
+                          _currentTab = 0;
+                        });
+                        await _savePreferences();
+
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('New schedule created successfully!'),
+                            backgroundColor: ShuttleTheme.neonTeal,
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.check, color: Colors.black),
+                      label: Text(
+                        'CREATE SCHEDULE',
+                        style: ShuttleTheme.labelCaps.copyWith(
+                          color: Colors.black,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: ShuttleTheme.neonTeal,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Widget _buildScheduleTab() {
@@ -1048,28 +1529,32 @@ class _MainViewState extends State<MainView> {
     final grouped = _groupSessionsByMonth(filtered);
     final allPlayers = _getDistinctPlayers();
 
+    final sessionsToUse = _userRole == 'Admin'
+        ? _sessions
+        : _sessions.where((session) => session.status == 'released').toList();
+
     final String userNickLower = _userNickname.trim().toLowerCase();
     
     // User Tomorrow Reminders
-    final bool hasSessionTomorrow = _isLoggedIn && userNickLower.isNotEmpty && _sessions.any((session) {
+    final bool hasSessionTomorrow = _isLoggedIn && userNickLower.isNotEmpty && sessionsToUse.any((session) {
       if (!_isSessionTomorrow(session)) return false;
       return session.players.any((p) => p.trim().toLowerCase() == userNickLower) ||
              session.pendingPlayers.any((p) => p.trim().toLowerCase() == userNickLower);
     });
-    final userTomorrowSessions = _sessions.where((session) {
+    final userTomorrowSessions = sessionsToUse.where((session) {
       if (!_isSessionTomorrow(session)) return false;
       return session.players.any((p) => p.trim().toLowerCase() == userNickLower) ||
              session.pendingPlayers.any((p) => p.trim().toLowerCase() == userNickLower);
     }).toList();
 
     // User Today Upcoming Reminders
-    final bool hasSessionTodayUpcoming = _isLoggedIn && userNickLower.isNotEmpty && _sessions.any((session) {
+    final bool hasSessionTodayUpcoming = _isLoggedIn && userNickLower.isNotEmpty && sessionsToUse.any((session) {
       return _isSessionToday(session) &&
              _isSessionTimeUpcomingToday(session) &&
              (session.players.any((p) => p.trim().toLowerCase() == userNickLower) ||
               session.pendingPlayers.any((p) => p.trim().toLowerCase() == userNickLower));
     });
-    final userTodayUpcomingSessions = _sessions.where((session) {
+    final userTodayUpcomingSessions = sessionsToUse.where((session) {
       return _isSessionToday(session) &&
              _isSessionTimeUpcomingToday(session) &&
              (session.players.any((p) => p.trim().toLowerCase() == userNickLower) ||
@@ -1077,8 +1562,8 @@ class _MainViewState extends State<MainView> {
     }).toList();
 
     // Reminders lists
-    final tomorrowSessions = _sessions.where((session) => _isSessionTomorrow(session)).toList();
-    final todayUpcomingSessions = _sessions.where((session) => _isSessionToday(session) && _isSessionTimeUpcomingToday(session)).toList();
+    final tomorrowSessions = sessionsToUse.where((session) => _isSessionTomorrow(session)).toList();
+    final todayUpcomingSessions = sessionsToUse.where((session) => _isSessionToday(session) && _isSessionTimeUpcomingToday(session)).toList();
 
     final List<Map<String, dynamic>> pendingReminders = [];
 
@@ -1512,9 +1997,12 @@ class _MainViewState extends State<MainView> {
                       session: sessionsInMonth[idx],
                       searchQuery: _searchQuery,
                       isLoggedIn: _hasWriteAccess,
+                      isAdmin: _userRole == 'Admin',
                       playerWhatsappMap: _playerWhatsappMap,
                       sentReminderKeys: _sentReminderKeys,
                       onWhatsAppReminderPressed: (nick, num, sess) => _sendWhatsAppReminder(nick, num, sess),
+                      onReleasePressed: _releaseSession,
+                      onEditPressed: _showEditScheduleDialog,
                       onAddPendingPlayer: (playerName) {
                         _addPendingPlayerToSession(sessionsInMonth[idx], playerName);
                       },
@@ -2103,6 +2591,725 @@ class _MainViewState extends State<MainView> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showChangelogsDialog() {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setStateDialog) {
+            final Map<String, List<ChangeLogEntry>> groupedLogs = {};
+            for (var log in _changeLogs) {
+              groupedLogs.putIfAbsent(log.date, () => []).add(log);
+            }
+
+            final sortedDates = groupedLogs.keys.toList();
+
+            return AlertDialog(
+              backgroundColor: ShuttleTheme.surfaceContainerLowest,
+              surfaceTintColor: ShuttleTheme.surfaceContainerLowest,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+                side: const BorderSide(
+                  color: ShuttleTheme.neonTeal,
+                  width: 1.5,
+                ),
+              ),
+              title: Row(
+                children: [
+                  const Icon(
+                    Icons.article_outlined,
+                    color: ShuttleTheme.neonTeal,
+                    size: 24,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'SYSTEM LOGS',
+                    style: ShuttleTheme.headlineSm.copyWith(
+                      color: ShuttleTheme.neonTeal,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 18,
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: double.maxFinite,
+                height: 400,
+                child: _changeLogs.isEmpty
+                    ? Center(
+                        child: Text(
+                          'No system logs recorded.',
+                          style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.4)),
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: sortedDates.length,
+                        itemBuilder: (context, index) {
+                          final dateKey = sortedDates[index];
+                          final logs = groupedLogs[dateKey] ?? [];
+                          final isCollapsed = _collapsedDates.contains(dateKey);
+                          final formattedDate = _formatChangelogDate(dateKey);
+
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            decoration: BoxDecoration(
+                              color: ShuttleTheme.surfaceContainerLowest,
+                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                              border: Border.all(
+                                color: isCollapsed 
+                                    ? ShuttleTheme.neonTeal.withOpacity(0.15) 
+                                    : ShuttleTheme.neonTeal.withOpacity(0.4),
+                                width: 1.2,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                InkWell(
+                                  onTap: () {
+                                    setStateDialog(() {
+                                      if (isCollapsed) {
+                                        _collapsedDates.remove(dateKey);
+                                      } else {
+                                        _collapsedDates.add(dateKey);
+                                      }
+                                    });
+                                    setState(() {});
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          formattedDate,
+                                          style: ShuttleTheme.labelCaps.copyWith(
+                                            color: ShuttleTheme.neonYellow,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 10,
+                                          ),
+                                        ),
+                                        Icon(
+                                          isCollapsed ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_up,
+                                          color: ShuttleTheme.neonTeal,
+                                          size: 16,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (!isCollapsed) ...[
+                                  const Divider(color: Colors.white10, height: 1),
+                                  Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: logs.map((log) {
+                                        return Padding(
+                                          padding: const EdgeInsets.only(bottom: 8.0),
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                log.title,
+                                                style: ShuttleTheme.bodyMd.copyWith(
+                                                  color: ShuttleTheme.neonTeal,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                log.description,
+                                                style: ShuttleTheme.bodySm.copyWith(color: Colors.white70),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      }).toList(),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(
+                    'CLOSE',
+                    style: ShuttleTheme.bodyMd.copyWith(
+                      color: ShuttleTheme.neonTeal,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showCreateScheduleDialog() {
+    final dateController = TextEditingController();
+    final timeController = TextEditingController();
+    final locationController = TextEditingController();
+    final courtController = TextEditingController();
+    final priceController = TextEditingController();
+    final maxPlayersController = TextEditingController(text: '4');
+    String selectedStatus = 'draft';
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setStateDialog) {
+            return AlertDialog(
+              backgroundColor: ShuttleTheme.surfaceContainerLowest,
+              surfaceTintColor: ShuttleTheme.surfaceContainerLowest,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+                side: const BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+              ),
+              title: Row(
+                children: [
+                  const Icon(
+                    Icons.calendar_today,
+                    color: ShuttleTheme.neonPink,
+                    size: 24,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'CREATE NEW SCHEDULE',
+                    style: ShuttleTheme.headlineSm.copyWith(
+                      color: ShuttleTheme.neonPink,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 18,
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 400,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        controller: dateController,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'Date (e.g. May 31, Sun)',
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: timeController,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'Time (e.g. 2pm - 5pm)',
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: locationController,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'Location (e.g. Pek Kio CC)',
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: courtController,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'Court (e.g. Court 3)',
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: priceController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'Price RM (e.g. 15.00)',
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: maxPlayersController,
+                        keyboardType: TextInputType.number,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'Max Players (e.g. 4)',
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        value: selectedStatus,
+                        dropdownColor: ShuttleTheme.surfaceContainerLowest,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'Status',
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          ),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'draft', child: Text('DRAFT')),
+                          DropdownMenuItem(value: 'released', child: Text('RELEASED')),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setStateDialog(() {
+                              selectedStatus = val;
+                            });
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(
+                    'CANCEL',
+                    style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.6)),
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: () async {
+                    final date = dateController.text.trim();
+                    final time = timeController.text.trim();
+                    final location = locationController.text.trim();
+                    final court = courtController.text.trim();
+                    final price = double.tryParse(priceController.text.trim()) ?? 0.0;
+                    final maxP = int.tryParse(maxPlayersController.text.trim()) ?? 4;
+
+                    if (date.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Date cannot be empty.'),
+                          backgroundColor: ShuttleTheme.neonPink,
+                        ),
+                      );
+                      return;
+                    }
+
+                    String month = 'UPCOMING';
+                    final monthRegex = RegExp(r'\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b', caseSensitive: false);
+                    final monthMatch = monthRegex.firstMatch(date);
+                    if (monthMatch != null) {
+                      final rawMonth = monthMatch.group(1)!.toUpperCase();
+                      month = rawMonth.substring(0, rawMonth.length > 4 ? 4 : rawMonth.length);
+                      if (month == 'JUNE') month = 'JUNE';
+                    }
+
+                    final newSession = BadmintonSession(
+                      date: date,
+                      time: time.isEmpty ? 'TBD' : time,
+                      location: location.isEmpty ? 'Badminton Court' : location,
+                      court: court.isEmpty ? '1 court' : court,
+                      players: List.filled(maxP, ''),
+                      pendingPlayers: [],
+                      month: month,
+                      isIncomplete: true,
+                      maxPlayers: maxP,
+                      price: price > 0 ? price : null,
+                      status: selectedStatus,
+                    );
+
+                    setState(() {
+                      _sessions.add(newSession);
+                      _rememberSchedule = true;
+                      final buffer = StringBuffer();
+                      for (var s in _sessions) {
+                        buffer.writeln(s.toRawTextBlock());
+                        buffer.writeln();
+                      }
+                      _pastedText = buffer.toString();
+                    });
+                    await _savePreferences();
+                    Navigator.pop(context);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: ShuttleTheme.neonTeal,
+                    foregroundColor: Colors.black,
+                  ),
+                  child: const Text('CREATE'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showEditScheduleDialog(BadmintonSession session) {
+    final dateController = TextEditingController(text: session.date);
+    final timeController = TextEditingController(text: session.time);
+    final locationController = TextEditingController(text: session.location);
+    final courtController = TextEditingController(text: session.court);
+    final priceController = TextEditingController(text: session.price?.toStringAsFixed(2) ?? '');
+    final maxPlayersController = TextEditingController(text: session.maxPlayers.toString());
+    String selectedStatus = session.status;
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setStateDialog) {
+            return AlertDialog(
+              backgroundColor: ShuttleTheme.surfaceContainerLowest,
+              surfaceTintColor: ShuttleTheme.surfaceContainerLowest,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+                side: const BorderSide(color: ShuttleTheme.neonTeal, width: 1.5),
+              ),
+              title: Row(
+                children: [
+                  const Icon(
+                    Icons.edit,
+                    color: ShuttleTheme.neonTeal,
+                    size: 24,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'EDIT SCHEDULE',
+                    style: ShuttleTheme.headlineSm.copyWith(
+                      color: ShuttleTheme.neonTeal,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 18,
+                    ),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 400,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        controller: dateController,
+                        readOnly: true,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'Date (tap to select)',
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          suffixIcon: const Icon(Icons.calendar_today, color: ShuttleTheme.neonPink),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          ),
+                        ),
+                        onTap: () async {
+                          final parsedDate = RegExp(r'\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d+)').firstMatch(dateController.text);
+                          DateTime initial = DateTime.now();
+                          if (parsedDate != null) {
+                            try {
+                              final monthStr = parsedDate.group(1);
+                              final dayVal = int.parse(parsedDate.group(2) ?? '1');
+                              final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                              final monthVal = months.indexOf(monthStr ?? 'Jan') + 1;
+                              initial = DateTime(DateTime.now().year, monthVal, dayVal);
+                            } catch (_) {}
+                          }
+
+                          final DateTime? picked = await showDatePicker(
+                            context: context,
+                            initialDate: initial,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2030),
+                            builder: (context, child) {
+                              return Theme(
+                                data: Theme.of(context).copyWith(
+                                  colorScheme: const ColorScheme.dark(
+                                    primary: ShuttleTheme.neonTeal,
+                                    onPrimary: Colors.black,
+                                    surface: ShuttleTheme.surfaceContainerLowest,
+                                    onSurface: Colors.white,
+                                  ),
+                                ),
+                                child: child!,
+                              );
+                            },
+                          );
+                          if (picked != null) {
+                            final List<String> months = [
+                              'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                              'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+                            ];
+                            final List<String> weekdays = [
+                              'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'
+                            ];
+                            final monthStr = months[picked.month - 1];
+                            final weekdayStr = weekdays[picked.weekday - 1];
+                            dateController.text = '$monthStr ${picked.day}, $weekdayStr';
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: timeController,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'Time (e.g. 2pm - 5pm)',
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: locationController,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'Location (e.g. Pek Kio CC)',
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: courtController,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'Court (e.g. Court 3)',
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: priceController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'Price RM (e.g. 15.00)',
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: maxPlayersController,
+                        keyboardType: TextInputType.number,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'Max Players (e.g. 4)',
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        value: selectedStatus,
+                        dropdownColor: ShuttleTheme.surfaceContainerLowest,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration(
+                          labelText: 'Status',
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          ),
+                          focusedBorder: const OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          ),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'draft', child: Text('DRAFT')),
+                          DropdownMenuItem(value: 'released', child: Text('RELEASED')),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setStateDialog(() {
+                              selectedStatus = val;
+                            });
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(
+                    'CANCEL',
+                    style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.6)),
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: () async {
+                    final date = dateController.text.trim();
+                    final time = timeController.text.trim();
+                    final location = locationController.text.trim();
+                    final court = courtController.text.trim();
+                    final price = double.tryParse(priceController.text.trim()) ?? 0.0;
+                    final maxP = int.tryParse(maxPlayersController.text.trim()) ?? 4;
+
+                    if (date.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Date cannot be empty.'),
+                          backgroundColor: ShuttleTheme.neonPink,
+                        ),
+                      );
+                      return;
+                    }
+
+                    String month = 'UPCOMING';
+                    final monthRegex = RegExp(r'\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b', caseSensitive: false);
+                    final monthMatch = monthRegex.firstMatch(date);
+                    if (monthMatch != null) {
+                      final rawMonth = monthMatch.group(1)!.toUpperCase();
+                      month = rawMonth.substring(0, rawMonth.length > 4 ? 4 : rawMonth.length);
+                      if (month == 'JUNE') month = 'JUNE';
+                    }
+
+                    List<String> newPlayers = List<String>.from(session.players);
+                    if (newPlayers.length != maxP) {
+                      if (newPlayers.length < maxP) {
+                        newPlayers.addAll(List.filled(maxP - newPlayers.length, ''));
+                      } else {
+                        newPlayers = newPlayers.sublist(0, maxP);
+                      }
+                    }
+
+                    final updatedSession = session.copyWith(
+                      date: date,
+                      time: time.isEmpty ? 'TBD' : time,
+                      location: location.isEmpty ? 'Badminton Court' : location,
+                      court: court.isEmpty ? '1 court' : court,
+                      players: newPlayers,
+                      month: month,
+                      maxPlayers: maxP,
+                      price: price > 0 ? price : null,
+                      status: selectedStatus,
+                    );
+
+                    setState(() {
+                      final index = _sessions.indexOf(session);
+                      if (index != -1) {
+                        _sessions[index] = updatedSession;
+                      }
+                      _saveUpdatedSession(updatedSession);
+                      
+                      final localPasted = _sessions.where((s) => s.firestoreId == null).toList();
+                      final buffer = StringBuffer();
+                      for (var s in localPasted) {
+                        buffer.writeln(s.toRawTextBlock());
+                        buffer.writeln();
+                      }
+                      _pastedText = buffer.toString();
+                    });
+                    await _savePreferences();
+
+                    if (context.mounted) Navigator.pop(context);
+                    
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Schedule updated successfully!'),
+                          backgroundColor: ShuttleTheme.neonTeal,
+                        ),
+                      );
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: ShuttleTheme.neonTeal,
+                    foregroundColor: Colors.black,
+                  ),
+                  child: const Text('SAVE'),
                 ),
               ],
             );
@@ -3047,6 +4254,100 @@ class _MainViewState extends State<MainView> {
         );
       },
     );
+  }
+
+  Future<List<BadmintonSession>> _fetchSchedulesFromFirestore() async {
+    try {
+      final response = await http.get(
+        Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/schedules?key=$_firebaseApiKey'
+        )
+      ).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final documents = data['documents'] as List?;
+        if (documents != null) {
+          final List<BadmintonSession> list = [];
+          for (var doc in documents) {
+            final docName = doc['name'] as String;
+            final relativePath = docName.split('/documents/').last;
+            final fields = doc['fields'] as Map?;
+            if (fields != null && fields['jsonString'] != null) {
+              final jsonStr = fields['jsonString']['stringValue'] as String;
+              final sessionMap = jsonDecode(jsonStr) as Map<String, dynamic>;
+              sessionMap['firestoreId'] = relativePath;
+              list.add(BadmintonSession.fromJson(sessionMap));
+            }
+          }
+          return list;
+        }
+      }
+    } catch (e) {
+      print("Error fetching schedules from Firestore: $e");
+    }
+    return [];
+  }
+
+  Future<String?> _saveScheduleToFirestore(BadmintonSession session) async {
+    try {
+      final response = await http.post(
+        Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/schedules?key=$_firebaseApiKey'
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'fields': {
+            'jsonString': {
+              'stringValue': jsonEncode(session.toJson())
+            },
+            'status': {
+              'stringValue': session.status
+            }
+          }
+        })
+      ).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final docName = data['name'] as String;
+        return docName.split('/documents/').last;
+      }
+    } catch (e) {
+      print("Error saving schedule to Firestore: $e");
+    }
+    return null;
+  }
+
+  Future<bool> _updateScheduleInFirestore(BadmintonSession session) async {
+    if (session.firestoreId == null) return false;
+    try {
+      final docName = session.firestoreId!;
+      final response = await http.patch(
+        Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/$docName?updateMask.fieldPaths=jsonString&updateMask.fieldPaths=status&key=$_firebaseApiKey'
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'fields': {
+            'jsonString': {
+              'stringValue': jsonEncode(session.toJson())
+            },
+            'status': {
+              'stringValue': session.status
+            }
+          }
+        })
+      ).timeout(const Duration(seconds: 5));
+      return response.statusCode == 200;
+    } catch (e) {
+      print("Error updating schedule in Firestore: $e");
+      return false;
+    }
+  }
+
+  void _saveUpdatedSession(BadmintonSession updatedSession) {
+    if (updatedSession.firestoreId != null) {
+      _updateScheduleInFirestore(updatedSession);
+    }
   }
 
   Future<List<Map<String, String>>> _fetchFirestoreUsers() async {

@@ -10,9 +10,12 @@ class ScheduleCard extends StatefulWidget {
   final Function(String playerName, bool isPending)? onRemovePlayer;
   final Function(int index, String playerName)? onAddRegularPlayer;
   final bool isLoggedIn;
+  final bool isAdmin;
   final Map<String, String> playerWhatsappMap;
   final Set<String> sentReminderKeys;
   final Function(String nickname, String number, BadmintonSession session)? onWhatsAppReminderPressed;
+  final ValueChanged<BadmintonSession>? onReleasePressed;
+  final ValueChanged<BadmintonSession>? onEditPressed;
 
   const ScheduleCard({
     Key? key,
@@ -22,9 +25,12 @@ class ScheduleCard extends StatefulWidget {
     this.onRemovePlayer,
     this.onAddRegularPlayer,
     this.isLoggedIn = false,
+    this.isAdmin = false,
     this.playerWhatsappMap = const {},
     this.sentReminderKeys = const {},
     this.onWhatsAppReminderPressed,
+    this.onReleasePressed,
+    this.onEditPressed,
   }) : super(key: key);
 
   @override
@@ -132,13 +138,32 @@ class _ScheduleCardState extends State<ScheduleCard> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         // Date header
-                        Text(
-                          session.date,
-                          style: ShuttleTheme.bodyLg.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: ShuttleTheme.onBackground,
-                            letterSpacing: 0.2,
-                          ),
+                        Row(
+                          children: [
+                            Text(
+                              session.date,
+                              style: ShuttleTheme.bodyLg.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: ShuttleTheme.onBackground,
+                                letterSpacing: 0.2,
+                              ),
+                            ),
+                            if (widget.isAdmin) ...[
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                onTap: () {
+                                  if (widget.onEditPressed != null) {
+                                    widget.onEditPressed!(session);
+                                  }
+                                },
+                                child: const Icon(
+                                  Icons.edit,
+                                  size: 16,
+                                  color: ShuttleTheme.neonTeal,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                         const SizedBox(height: 8),
                         
@@ -186,6 +211,26 @@ class _ScheduleCardState extends State<ScheduleCard> {
                             ),
                           ],
                         ),
+                        if (session.price != null && session.price! > 0) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.attach_money,
+                                size: 16,
+                                color: ShuttleTheme.neonYellow,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                'RM ${session.price!.toStringAsFixed(2)}',
+                                style: ShuttleTheme.bodyMd.copyWith(
+                                  color: ShuttleTheme.neonYellow,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         
                         // Roster Display (Smart Enhancement)
                         if (session.players.isNotEmpty) ...[
@@ -486,6 +531,61 @@ class _ScheduleCardState extends State<ScheduleCard> {
                             ),
                           ),
                         ),
+                        if (widget.isAdmin) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            decoration: BoxDecoration(
+                              color: session.status == 'draft'
+                                  ? ShuttleTheme.neonYellow.withOpacity(0.15)
+                                  : ShuttleTheme.neonTeal.withOpacity(0.15),
+                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                              border: Border.all(
+                                color: session.status == 'draft'
+                                    ? ShuttleTheme.neonYellow.withOpacity(0.6)
+                                    : ShuttleTheme.neonTeal.withOpacity(0.6),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Text(
+                              session.status.toUpperCase(),
+                              style: ShuttleTheme.labelCaps.copyWith(
+                                color: session.status == 'draft'
+                                    ? ShuttleTheme.neonYellow
+                                    : ShuttleTheme.neonTeal,
+                                fontSize: 8,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          if (session.status == 'draft') ...[
+                            const SizedBox(height: 6),
+                            ElevatedButton(
+                              onPressed: widget.onReleasePressed != null
+                                  ? () => widget.onReleasePressed!(session)
+                                  : null,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: ShuttleTheme.neonTeal,
+                                foregroundColor: Colors.black,
+                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                ),
+                              ),
+                              child: Text(
+                                'RELEASE',
+                                style: ShuttleTheme.labelCaps.copyWith(
+                                  color: Colors.black,
+                                  fontSize: 8,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                         if (session.isIncomplete && widget.isLoggedIn) ...[
                           const SizedBox(height: 8),
                           InkWell(

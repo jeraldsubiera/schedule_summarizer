@@ -4,14 +4,12 @@ import '../theme.dart';
 class BottomNavBar extends StatelessWidget {
   final int currentIndex;
   final Function(int index) onTap;
-  final bool showChangelogsBadge;
   final bool isAdmin;
 
   const BottomNavBar({
     Key? key,
     required this.currentIndex,
     required this.onTap,
-    this.showChangelogsBadge = false,
     this.isAdmin = false,
   }) : super(key: key);
 
@@ -36,18 +34,27 @@ class BottomNavBar extends StatelessWidget {
               activeIcon: Icons.calendar_today,
               label: 'Schedule',
             ),
-            _buildNavItem(
-              index: 1,
-              icon: Icons.history_outlined,
-              activeIcon: Icons.history,
-              label: 'Changelogs',
-            ),
-            _buildNavItem(
-              index: 2,
-              icon: isAdmin ? Icons.admin_panel_settings_outlined : Icons.help_outline_outlined,
-              activeIcon: isAdmin ? Icons.admin_panel_settings : Icons.help_outline,
-              label: isAdmin ? 'Manage Players' : 'Info',
-            ),
+            if (isAdmin) ...[
+              _buildNavItem(
+                index: 1,
+                icon: Icons.add_box_outlined,
+                activeIcon: Icons.add_box,
+                label: 'Create Schedule',
+              ),
+              _buildNavItem(
+                index: 2,
+                icon: Icons.admin_panel_settings_outlined,
+                activeIcon: Icons.admin_panel_settings,
+                label: 'Manage Players',
+              ),
+            ] else ...[
+              _buildNavItem(
+                index: 1,
+                icon: Icons.help_outline_outlined,
+                activeIcon: Icons.help_outline,
+                label: 'Info',
+              ),
+            ],
           ],
         ),
       ),
@@ -87,49 +94,12 @@ class BottomNavBar extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(
-                  isActive ? activeIcon : icon,
-                  color: isActive 
-                      ? Colors.white 
-                      : ShuttleTheme.secondary,
-                  size: 24,
-                ),
-                if (index == 1 && showChangelogsBadge)
-                  Positioned(
-                    top: -6,
-                    right: -8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                      decoration: const BoxDecoration(
-                        color: ShuttleTheme.neonPink,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: ShuttleTheme.neonPink,
-                            blurRadius: 4,
-                          ),
-                        ],
-                      ),
-                      constraints: const BoxConstraints(
-                        minWidth: 14,
-                        minHeight: 14,
-                      ),
-                      child: const Center(
-                        child: Text(
-                          '!',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 8,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+            Icon(
+              isActive ? activeIcon : icon,
+              color: isActive 
+                  ? Colors.white 
+                  : ShuttleTheme.secondary,
+              size: 24,
             ),
             const SizedBox(height: 2),
             Text(

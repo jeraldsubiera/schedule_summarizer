@@ -114,6 +114,37 @@ class ParserEngine {
     String court = '';
     List<String> players = [];
     String month = 'UPCOMING';
+    double? price;
+
+    final priceRegex = RegExp(r'\b(?:price|fee|cost)\s*[:\-]?\s*(?:rm|\$)?\s*(\d+(?:\.\d{1,2})?)\b', caseSensitive: false);
+    final priceMatch = priceRegex.firstMatch(block);
+    if (priceMatch != null) {
+      price = double.tryParse(priceMatch.group(1) ?? '');
+    } else {
+      final inlinePriceRegex = RegExp(r'\((?:price|fee|cost)\s*[:\-]\s*(?:rm|\$)?\s*(\d+(?:\.\d{1,2})?)\)', caseSensitive: false);
+      final inlineMatch = inlinePriceRegex.firstMatch(block);
+      if (inlineMatch != null) {
+        price = double.tryParse(inlineMatch.group(1) ?? '');
+      }
+    }
+    String status = 'released';
+    final statusRegex = RegExp(r'\bstatus\s*[:\-]\s*(\w+)\b', caseSensitive: false);
+    final statusMatch = statusRegex.firstMatch(block);
+    if (statusMatch != null) {
+      final parsedStatus = statusMatch.group(1)!.toLowerCase();
+      if (parsedStatus == 'draft' || parsedStatus == 'released') {
+        status = parsedStatus;
+      }
+    } else {
+      final inlineStatusRegex = RegExp(r'\(status\s*[:\-]\s*(\w+)\)', caseSensitive: false);
+      final inlineMatch = inlineStatusRegex.firstMatch(block);
+      if (inlineMatch != null) {
+        final parsedStatus = inlineMatch.group(1)!.toLowerCase();
+        if (parsedStatus == 'draft' || parsedStatus == 'released') {
+          status = parsedStatus;
+        }
+      }
+    }
 
     // Regex patterns
     final monthRegex = RegExp(r'\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b', caseSensitive: false);
@@ -364,6 +395,8 @@ class ParserEngine {
       month: month,
       isIncomplete: isIncomplete,
       maxPlayers: maxPlayers,
+      price: price,
+      status: status,
     );
   }
 

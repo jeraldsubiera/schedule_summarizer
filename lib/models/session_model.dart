@@ -10,6 +10,9 @@ class BadmintonSession {
   final String month;
   final bool isIncomplete;
   final int maxPlayers;
+  final double? price;
+  final String status;
+  final String? firestoreId;
 
   BadmintonSession({
     required this.date,
@@ -21,6 +24,9 @@ class BadmintonSession {
     required this.month,
     this.isIncomplete = false,
     this.maxPlayers = 0,
+    this.price,
+    this.status = 'released',
+    this.firestoreId,
   });
 
   BadmintonSession copyWith({
@@ -33,6 +39,9 @@ class BadmintonSession {
     String? month,
     bool? isIncomplete,
     int? maxPlayers,
+    double? price,
+    String? status,
+    String? firestoreId,
   }) {
     final newPlayers = players ?? this.players;
     final activePlayerCount = newPlayers.where((p) => p.isNotEmpty).length;
@@ -52,6 +61,9 @@ class BadmintonSession {
       month: month ?? this.month,
       isIncomplete: computedIsIncomplete,
       maxPlayers: computedMaxPlayers,
+      price: price ?? this.price,
+      status: status ?? this.status,
+      firestoreId: firestoreId ?? this.firestoreId,
     );
   }
 
@@ -70,6 +82,12 @@ class BadmintonSession {
     }
     if (location.isNotEmpty) {
       header += ', $location';
+    }
+    if (price != null && price! > 0) {
+      header += ' (Price: \$${price!.toStringAsFixed(2)})';
+    }
+    if (status != 'released') {
+      header += ' (Status: $status)';
     }
     buffer.writeln(header);
 
@@ -99,6 +117,9 @@ class BadmintonSession {
       'month': month,
       'isIncomplete': isIncomplete,
       'maxPlayers': maxPlayers,
+      'price': price,
+      'status': status,
+      'firestoreId': firestoreId,
     };
   }
 
@@ -115,6 +136,9 @@ class BadmintonSession {
       month: json['month'] as String? ?? '',
       isIncomplete: json['isIncomplete'] as bool? ?? (playersList.length < 4),
       maxPlayers: json['maxPlayers'] as int? ?? 0,
+      price: json['price'] != null ? (json['price'] as num).toDouble() : null,
+      status: json['status'] as String? ?? 'released',
+      firestoreId: json['firestoreId'] as String?,
     );
   }
 
