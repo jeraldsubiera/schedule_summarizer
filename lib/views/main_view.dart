@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 import 'dart:convert';
 import '../utils/sharing.dart';
@@ -62,6 +63,11 @@ class _MainViewState extends State<MainView> {
   bool _memberRequest = false;
   String _userNickname = '';
   bool _userHideEmail = false;
+  String _userWhatsapp = '';
+  Map<String, String> _playerWhatsappMap = {};
+  Set<String> _sentReminderKeys = {};
+  bool _showWhatsappRemindersSection = true;
+  bool _showWhatsappRemindersForMembers = false;
 
   List<String> _notifications = [];
   bool _hasUnreadNotifications = false;
@@ -82,6 +88,7 @@ class _MainViewState extends State<MainView> {
       });
     }
     _loadPreferences();
+    _fetchGlobalSettings();
     _initSharingListener();
     // Handle web share target via initialSharedText passed from main.dart
     if (widget.initialSharedText.isNotEmpty) {
@@ -194,6 +201,7 @@ class _MainViewState extends State<MainView> {
     final bool memberRequest = prefs.getBool('login_member_request') ?? false;
     final String nickname = prefs.getString('login_nickname') ?? '';
     final bool hideEmail = prefs.getBool('login_hide_email') ?? false;
+    final String whatsapp = prefs.getString('login_whatsapp') ?? '';
 
     String? resolvedPicture = loginPicture;
     if (isLoggedIn && (resolvedPicture == null || resolvedPicture.isEmpty)) {
@@ -215,6 +223,9 @@ class _MainViewState extends State<MainView> {
       });
     }
 
+    final sentList = prefs.getStringList('sent_whatsapp_reminders') ?? [];
+    final sentSet = sentList.toSet();
+
     setState(() {
       _changeLogs = loadedLogs;
       _changeLogsSeen = seen;
@@ -227,6 +238,9 @@ class _MainViewState extends State<MainView> {
       _memberRequest = memberRequest;
       _userNickname = nickname;
       _userHideEmail = hideEmail;
+      _userWhatsapp = whatsapp;
+      _sentReminderKeys = sentSet;
+      _showWhatsappRemindersSection = prefs.getBool('show_whatsapp_reminders_section') ?? true;
       _rememberSchedule = prefs.getBool(_prefRememberKey) ?? false;
       if (_rememberSchedule) {
         _pastedText = prefs.getString(_prefPastedTextKey) ?? '';
@@ -238,6 +252,18 @@ class _MainViewState extends State<MainView> {
         }
       } else {
         _sessions = [];
+      }
+    });
+
+    _fetchFirestoreUsers().then((users) {
+      if (mounted) {
+        setState(() {
+          _playerWhatsappMap = {
+            for (var u in users)
+              if (u['nickname'] != null && u['nickname']!.isNotEmpty)
+                u['nickname']!.toLowerCase(): u['whatsapp'] ?? ''
+          };
+        });
       }
     });
 
@@ -264,6 +290,7 @@ class _MainViewState extends State<MainView> {
           final reqVal = fields['memberRequest'] != null ? (fields['memberRequest']['booleanValue'] as bool? ?? false) : false;
           final nickVal = fields['nickname'] != null ? (fields['nickname']['stringValue'] as String? ?? '') : '';
           final hideEmailVal = fields['hideEmail'] != null ? (fields['hideEmail']['booleanValue'] as bool? ?? false) : false;
+          final whatsappVal = fields['whatsapp'] != null ? (fields['whatsapp']['stringValue'] as String? ?? '') : '';
           final prefs = await SharedPreferences.getInstance();
           if (roleVal != null) {
             await prefs.setString('login_role', roleVal);
@@ -271,12 +298,14 @@ class _MainViewState extends State<MainView> {
           await prefs.setBool('login_member_request', reqVal);
           await prefs.setString('login_nickname', nickVal);
           await prefs.setBool('login_hide_email', hideEmailVal);
+          await prefs.setString('login_whatsapp', whatsappVal);
           if (mounted) {
             setState(() {
               if (roleVal != null) _userRole = roleVal;
               _memberRequest = reqVal;
               _userNickname = nickVal;
               _userHideEmail = hideEmailVal;
+              _userWhatsapp = whatsappVal;
             });
           }
         }
@@ -478,6 +507,7 @@ class _MainViewState extends State<MainView> {
     await prefs.remove('login_picture');
     await prefs.remove('login_role');
     await prefs.remove('login_member_request');
+    await prefs.remove('login_whatsapp');
 
     if (mounted) {
       setState(() {
@@ -488,6 +518,7 @@ class _MainViewState extends State<MainView> {
         _loginPicture = null;
         _userRole = 'Player';
         _memberRequest = false;
+        _userWhatsapp = '';
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1017,6 +1048,78 @@ class _MainViewState extends State<MainView> {
     final grouped = _groupSessionsByMonth(filtered);
     final allPlayers = _getDistinctPlayers();
 
+    final String userNickLower = _userNickname.trim().toLowerCase();
+    
+    // User Tomorrow Reminders
+    final bool hasSessionTomorrow = _isLoggedIn && userNickLower.isNotEmpty && _sessions.any((session) {
+      if (!_isSessionTomorrow(session)) return false;
+      return session.players.any((p) => p.trim().toLowerCase() == userNickLower) ||
+             session.pendingPlayers.any((p) => p.trim().toLowerCase() == userNickLower);
+    });
+    final userTomorrowSessions = _sessions.where((session) {
+      if (!_isSessionTomorrow(session)) return false;
+      return session.players.any((p) => p.trim().toLowerCase() == userNickLower) ||
+             session.pendingPlayers.any((p) => p.trim().toLowerCase() == userNickLower);
+    }).toList();
+
+    // User Today Upcoming Reminders
+    final bool hasSessionTodayUpcoming = _isLoggedIn && userNickLower.isNotEmpty && _sessions.any((session) {
+      return _isSessionToday(session) &&
+             _isSessionTimeUpcomingToday(session) &&
+             (session.players.any((p) => p.trim().toLowerCase() == userNickLower) ||
+              session.pendingPlayers.any((p) => p.trim().toLowerCase() == userNickLower));
+    });
+    final userTodayUpcomingSessions = _sessions.where((session) {
+      return _isSessionToday(session) &&
+             _isSessionTimeUpcomingToday(session) &&
+             (session.players.any((p) => p.trim().toLowerCase() == userNickLower) ||
+              session.pendingPlayers.any((p) => p.trim().toLowerCase() == userNickLower));
+    }).toList();
+
+    // Reminders lists
+    final tomorrowSessions = _sessions.where((session) => _isSessionTomorrow(session)).toList();
+    final todayUpcomingSessions = _sessions.where((session) => _isSessionToday(session) && _isSessionTimeUpcomingToday(session)).toList();
+
+    final List<Map<String, dynamic>> pendingReminders = [];
+
+    void addRemindersForSessions(List<BadmintonSession> sessionsList, String reminderType) {
+      for (var session in sessionsList) {
+        for (var player in session.players) {
+          final pTrim = player.trim();
+          if (pTrim.isNotEmpty) {
+            final wa = _playerWhatsappMap[pTrim.toLowerCase()];
+            if (wa != null && wa.isNotEmpty) {
+              pendingReminders.add({
+                'nickname': pTrim,
+                'whatsapp': wa,
+                'session': session,
+                'type': reminderType,
+                'key': '${session.date}_${session.time}_${pTrim}_$reminderType',
+              });
+            }
+          }
+        }
+        for (var player in session.pendingPlayers) {
+          final pTrim = player.trim();
+          if (pTrim.isNotEmpty) {
+            final wa = _playerWhatsappMap[pTrim.toLowerCase()];
+            if (wa != null && wa.isNotEmpty) {
+              pendingReminders.add({
+                'nickname': pTrim,
+                'whatsapp': wa,
+                'session': session,
+                'type': reminderType,
+                'key': '${session.date}_${session.time}_${pTrim}_$reminderType',
+              });
+            }
+          }
+        }
+      }
+    }
+
+    addRemindersForSessions(tomorrowSessions, 'dayBefore');
+    addRemindersForSessions(todayUpcomingSessions, 'sameDay');
+
     return ListView(
       padding: const EdgeInsets.all(ShuttleTheme.marginMobile),
       children: [
@@ -1028,6 +1131,271 @@ class _MainViewState extends State<MainView> {
           isLoggedIn: _hasWriteAccess,
         ),
         const SizedBox(height: ShuttleTheme.md),
+
+        if (hasSessionTodayUpcoming) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: ShuttleTheme.neonPink.withOpacity(0.15),
+              borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+              border: Border.all(color: ShuttleTheme.neonPink, width: 1.0),
+              boxShadow: [
+                BoxShadow(
+                  color: ShuttleTheme.neonPink.withOpacity(0.05),
+                  blurRadius: 8,
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.alarm, color: ShuttleTheme.neonPink, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      'TODAY\'S SCHEDULE REMINDER',
+                      style: ShuttleTheme.labelCaps.copyWith(
+                        color: ShuttleTheme.neonPink,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ...userTodayUpcomingSessions.map((session) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 4.0),
+                    child: Text(
+                      '• TODAY at ${session.time} at ${session.location} (${session.court})',
+                      style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+                    ),
+                  );
+                }).toList(),
+              ],
+            ),
+          ),
+          const SizedBox(height: ShuttleTheme.md),
+        ],
+
+        if (hasSessionTomorrow) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: ShuttleTheme.neonYellow.withOpacity(0.15),
+              borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+              border: Border.all(color: ShuttleTheme.neonYellow, width: 1.0),
+              boxShadow: [
+                BoxShadow(
+                  color: ShuttleTheme.neonYellow.withOpacity(0.05),
+                  blurRadius: 8,
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.event_note, color: ShuttleTheme.neonYellow, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      'TOMORROW\'S SCHEDULE REMINDER',
+                      style: ShuttleTheme.labelCaps.copyWith(
+                        color: ShuttleTheme.neonYellow,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ...userTomorrowSessions.map((session) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 4.0),
+                    child: Text(
+                      '• TOMORROW at ${session.time} at ${session.location} (${session.court})',
+                      style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+                    ),
+                  );
+                }).toList(),
+              ],
+            ),
+          ),
+          const SizedBox(height: ShuttleTheme.md),
+        ],
+
+        if (pendingReminders.isNotEmpty && _shouldShowRemindersPanel) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: ShuttleTheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+              border: Border.all(color: ShuttleTheme.neonTeal.withOpacity(0.3), width: 1.0),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.chat_bubble_outline, color: ShuttleTheme.neonTeal, size: 20),
+                        const SizedBox(width: 8),
+                        Text(
+                          'UPCOMING WHATSAPP REMINDERS',
+                          style: ShuttleTheme.labelCaps.copyWith(
+                            color: ShuttleTheme.neonTeal,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    IconButton(
+                      onPressed: () {
+                        setState(() {
+                          _showWhatsappRemindersSection = !_showWhatsappRemindersSection;
+                        });
+                        _saveWhatsappReminderVisibility(_showWhatsappRemindersSection);
+                      },
+                      icon: Icon(
+                        _showWhatsappRemindersSection ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                        color: ShuttleTheme.neonTeal,
+                        size: 20,
+                      ),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                  ],
+                ),
+                if (_userRole == 'Admin' && _showWhatsappRemindersSection) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'ALLOW MEMBERS TO VIEW THIS SECTION',
+                        style: ShuttleTheme.labelCaps.copyWith(
+                          color: ShuttleTheme.neonYellow,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Switch(
+                        value: _showWhatsappRemindersForMembers,
+                        activeColor: ShuttleTheme.neonTeal,
+                        activeTrackColor: ShuttleTheme.neonTeal.withOpacity(0.3),
+                        onChanged: (val) => _updateGlobalSettings(val),
+                      ),
+                    ],
+                  ),
+                  const Divider(color: Colors.white10),
+                ],
+                if (_showWhatsappRemindersSection) ...[
+                  const SizedBox(height: 8),
+                  ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: pendingReminders.length,
+                    itemBuilder: (context, index) {
+                      final r = pendingReminders[index];
+                      final nick = r['nickname'] as String;
+                      final wa = r['whatsapp'] as String;
+                      final session = r['session'] as BadmintonSession;
+                      final rType = r['type'] as String;
+                      final rKey = r['key'] as String;
+                      final isSent = _sentReminderKeys.contains(rKey);
+                      final typeLabel = rType == 'sameDay' ? 'TODAY' : 'TOMORROW';
+                      final typeColor = rType == 'sameDay' ? ShuttleTheme.neonPink : ShuttleTheme.neonYellow;
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6.0),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: typeColor.withOpacity(0.15),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(color: typeColor.withOpacity(0.4)),
+                              ),
+                              child: Text(
+                                typeLabel,
+                                style: ShuttleTheme.labelCaps.copyWith(
+                                  color: typeColor,
+                                  fontSize: 8,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '$nick (${session.time} @ ${session.location})',
+                                style: ShuttleTheme.bodyMd.copyWith(color: Colors.white70),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            if (isSent) ...[
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: ShuttleTheme.neonYellow.withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                  border: Border.all(color: ShuttleTheme.neonYellow.withOpacity(0.3)),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.check, size: 10, color: ShuttleTheme.neonYellow),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'SENT',
+                                      style: ShuttleTheme.bodySm.copyWith(
+                                        color: ShuttleTheme.neonYellow,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 10,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              IconButton(
+                                onPressed: () => _sendWhatsAppReminder(nick, wa, session),
+                                icon: const Icon(Icons.replay, size: 14, color: Colors.white70),
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(),
+                                tooltip: 'Resend Reminder',
+                              ),
+                            ] else ...[
+                              ElevatedButton.icon(
+                                onPressed: () => _sendWhatsAppReminder(nick, wa, session),
+                                icon: const Icon(Icons.chat_bubble_outline, size: 12, color: Colors.black),
+                                label: const Text('SEND'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: ShuttleTheme.neonTeal,
+                                  foregroundColor: Colors.black,
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: ShuttleTheme.md),
+        ],
 
         SearchAutocomplete(
           allPlayers: allPlayers,
@@ -1144,6 +1512,9 @@ class _MainViewState extends State<MainView> {
                       session: sessionsInMonth[idx],
                       searchQuery: _searchQuery,
                       isLoggedIn: _hasWriteAccess,
+                      playerWhatsappMap: _playerWhatsappMap,
+                      sentReminderKeys: _sentReminderKeys,
+                      onWhatsAppReminderPressed: (nick, num, sess) => _sendWhatsAppReminder(nick, num, sess),
                       onAddPendingPlayer: (playerName) {
                         _addPendingPlayerToSession(sessionsInMonth[idx], playerName);
                       },
@@ -1568,12 +1939,16 @@ class _MainViewState extends State<MainView> {
             if (fields['hideEmail'] != null) {
               _userHideEmail = fields['hideEmail']['booleanValue'] as bool? ?? false;
             }
+            if (fields['whatsapp'] != null) {
+              _userWhatsapp = fields['whatsapp']['stringValue'] as String? ?? '';
+            }
           }
         } else if (response.statusCode == 404) {
           // Auto register since they don't exist yet
           await _updateFirestoreUserRole(email, 'Player');
           userRole = 'Player';
           _memberRequest = false;
+          _userWhatsapp = '';
         }
       } catch (e) {
         print("Failed to fetch user role from Firestore: $e");
@@ -1583,6 +1958,7 @@ class _MainViewState extends State<MainView> {
     await prefs.setBool('login_member_request', _memberRequest);
     await prefs.setString('login_nickname', _userNickname);
     await prefs.setBool('login_hide_email', _userHideEmail);
+    await prefs.setString('login_whatsapp', _userWhatsapp);
 
     setState(() {
       _isLoggedIn = true;
@@ -1593,6 +1969,7 @@ class _MainViewState extends State<MainView> {
       _userRole = userRole;
       _userNickname = _userNickname;
       _userHideEmail = _userHideEmail;
+      _userWhatsapp = _userWhatsapp;
     });
 
     _startNotificationPolling();
@@ -1620,86 +1997,7 @@ class _MainViewState extends State<MainView> {
 
 
 
-  void _showEmailBypassLoginPrompt() {
-    Navigator.of(context).pop();
 
-    final emailController = TextEditingController();
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: ShuttleTheme.surfaceContainerLowest,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-            side: const BorderSide(
-              color: ShuttleTheme.neonTeal,
-              width: 1.5,
-            ),
-          ),
-          title: Text(
-            'EMAIL BYPASS LOGIN',
-            style: ShuttleTheme.headlineSm.copyWith(
-              color: ShuttleTheme.neonTeal,
-              fontWeight: FontWeight.w900,
-              fontSize: 18,
-            ),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Enter any email address to sign in instantly (e.g. admin@gmail.com). Useful for physical devices or when SSO is blocked.',
-                style: ShuttleTheme.bodySm.copyWith(color: Colors.white70),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: emailController,
-                autofocus: true,
-                keyboardType: TextInputType.emailAddress,
-                style: const TextStyle(color: Colors.white),
-                decoration: InputDecoration(
-                  labelText: 'Email Address',
-                  labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
-                  enabledBorder: OutlineInputBorder(
-                    borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
-                  ),
-                  focusedBorder: const OutlineInputBorder(
-                    borderSide: BorderSide(color: ShuttleTheme.neonTeal),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(
-                'CANCEL',
-                style: ShuttleTheme.bodyMd.copyWith(color: Colors.white54),
-              ),
-            ),
-            TextButton(
-              onPressed: () {
-                final email = emailController.text.trim();
-                if (email.isEmpty || !email.contains('@')) return;
-                Navigator.of(context).pop();
-                final name = email.split('@').first;
-                _handleLogin('Email Bypass', name, email: email);
-              },
-              child: Text(
-                'SIGN IN',
-                style: ShuttleTheme.bodyMd.copyWith(
-                  color: ShuttleTheme.neonTeal,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
 
   void _showPhoneLoginPrompt() {
     Navigator.of(context).pop();
@@ -1969,6 +2267,7 @@ class _MainViewState extends State<MainView> {
     if (!mounted) return;
 
     final nicknameController = TextEditingController(text: _userNickname);
+    final whatsappController = TextEditingController(text: _userWhatsapp);
     bool hideEmailTemp = _userHideEmail;
     bool isSavingProfile = false;
 
@@ -2133,7 +2432,7 @@ class _MainViewState extends State<MainView> {
                             style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonTeal, fontSize: 8),
                           ),
                           const SizedBox(height: 8),
-                          TextField(
+                           TextField(
                             controller: nicknameController,
                             style: const TextStyle(color: Colors.white),
                             decoration: InputDecoration(
@@ -2146,6 +2445,22 @@ class _MainViewState extends State<MainView> {
                                 borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                               ),
                             ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: whatsappController,
+                            style: const TextStyle(color: Colors.white),
+                            decoration: InputDecoration(
+                              labelText: 'WhatsApp Number (e.g. +60123456789)',
+                              labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                              enabledBorder: OutlineInputBorder(
+                                borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                              ),
+                              focusedBorder: const OutlineInputBorder(
+                                borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                              ),
+                            ),
+                            keyboardType: TextInputType.phone,
                           ),
                           const SizedBox(height: 12),
                           Row(
@@ -2236,7 +2551,8 @@ class _MainViewState extends State<MainView> {
 
                                   // 2. Patch Firestore user document
                                   final encodedEmail = Uri.encodeComponent(email);
-                                  final updateMask = 'updateMask.fieldPaths=nickname&updateMask.fieldPaths=hideEmail';
+                                  final whatsapp = whatsappController.text.trim();
+                                  final updateMask = 'updateMask.fieldPaths=nickname&updateMask.fieldPaths=hideEmail&updateMask.fieldPaths=whatsapp';
                                   final patchResponse = await http.patch(
                                     Uri.parse(
                                       'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?$updateMask&key=$_firebaseApiKey'
@@ -2245,7 +2561,8 @@ class _MainViewState extends State<MainView> {
                                     body: jsonEncode({
                                       'fields': {
                                         'nickname': { 'stringValue': nick },
-                                        'hideEmail': { 'booleanValue': hideEmailTemp }
+                                        'hideEmail': { 'booleanValue': hideEmailTemp },
+                                        'whatsapp': { 'stringValue': whatsapp }
                                       }
                                     })
                                   ).timeout(const Duration(seconds: 5));
@@ -2254,10 +2571,12 @@ class _MainViewState extends State<MainView> {
                                     final prefs = await SharedPreferences.getInstance();
                                     await prefs.setString('login_nickname', nick);
                                     await prefs.setBool('login_hide_email', hideEmailTemp);
+                                    await prefs.setString('login_whatsapp', whatsapp);
 
                                     setState(() {
                                       _userNickname = nick;
                                       _userHideEmail = hideEmailTemp;
+                                      _userWhatsapp = whatsapp;
                                     });
 
                                     ScaffoldMessenger.of(context).showSnackBar(
@@ -2325,13 +2644,7 @@ class _MainViewState extends State<MainView> {
                               alignment: Alignment.center,
                               child: const HtmlElementView(viewType: 'google-signin-button'),
                             ),
-                            const SizedBox(height: 12),
-                            _buildSSOButton(
-                              provider: 'Email Credentials (Bypass)',
-                              icon: Icons.email_outlined,
-                              color: ShuttleTheme.neonTeal,
-                              onTap: _showEmailBypassLoginPrompt,
-                            ),
+                            const SizedBox(height: 8),
                             if (_googleClientId.contains('xxxxxx')) ...[
                               const SizedBox(height: 8),
                               Container(
@@ -2361,13 +2674,6 @@ class _MainViewState extends State<MainView> {
                               icon: Icons.g_mobiledata,
                               color: ShuttleTheme.neonYellow,
                               onTap: () => _handleMockLogin('Google', 'Google Player'),
-                            ),
-                            const SizedBox(height: 12),
-                            _buildSSOButton(
-                              provider: 'Email Credentials (Bypass)',
-                              icon: Icons.email_outlined,
-                              color: ShuttleTheme.neonTeal,
-                              onTap: _showEmailBypassLoginPrompt,
                             ),
                           ],
 
@@ -2763,7 +3069,10 @@ class _MainViewState extends State<MainView> {
             final nickname = (fields != null && fields['nickname'] != null)
                 ? (fields['nickname']['stringValue'] as String? ?? '')
                 : '';
-            return {'email': email, 'role': role, 'nickname': nickname};
+            final whatsapp = (fields != null && fields['whatsapp'] != null)
+                ? (fields['whatsapp']['stringValue'] as String? ?? '')
+                : '';
+            return {'email': email, 'role': role, 'nickname': nickname, 'whatsapp': whatsapp};
           }).toList();
         }
       }
@@ -2929,6 +3238,191 @@ class _MainViewState extends State<MainView> {
           _showWelcomeInviteDialog(email);
         });
       }
+    }
+  }
+
+  bool _isSessionTomorrow(BadmintonSession session) {
+    try {
+      final now = DateTime.now();
+      final tomorrow = now.add(const Duration(days: 1));
+      
+      final datePart = session.date.split(',').first.trim().toLowerCase();
+      final parts = datePart.split(RegExp(r'\s+'));
+      if (parts.length < 2) return false;
+      
+      final monthStr = parts[0];
+      final dayStr = parts[1];
+      final day = int.tryParse(dayStr);
+      if (day == null) return false;
+      
+      int? monthNum;
+      final months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+      for (int i = 0; i < months.length; i++) {
+        if (monthStr.startsWith(months[i])) {
+          monthNum = i + 1;
+          break;
+        }
+      }
+      if (monthNum == null) return false;
+      
+      int year = now.year;
+      if (now.month == 12 && monthNum == 1) {
+        year = now.year + 1;
+      } else if (now.month == 1 && monthNum == 12) {
+        year = now.year - 1;
+      }
+      
+      return tomorrow.day == day && tomorrow.month == monthNum && tomorrow.year == year;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool _isSessionToday(BadmintonSession session) {
+    try {
+      final now = DateTime.now();
+      final datePart = session.date.split(',').first.trim().toLowerCase();
+      final parts = datePart.split(RegExp(r'\s+'));
+      if (parts.length < 2) return false;
+      
+      final monthStr = parts[0];
+      final dayStr = parts[1];
+      final day = int.tryParse(dayStr);
+      if (day == null) return false;
+      
+      int? monthNum;
+      final months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+      for (int i = 0; i < months.length; i++) {
+        if (monthStr.startsWith(months[i])) {
+          monthNum = i + 1;
+          break;
+        }
+      }
+      if (monthNum == null) return false;
+      
+      return now.day == day && now.month == monthNum && now.year == now.year;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool _isSessionTimeUpcomingToday(BadmintonSession session) {
+    try {
+      final now = DateTime.now();
+      if (!_isSessionToday(session)) return false;
+      
+      final timePart = session.time.split(RegExp(r'\s*-\s*')).first.trim().toLowerCase();
+      final amPm = timePart.contains('pm') ? 'pm' : (timePart.contains('am') ? 'am' : '');
+      final timeNumbers = timePart.replaceAll(RegExp(r'[^\d:]'), '');
+      final timeParts = timeNumbers.split(':');
+      int hour = int.parse(timeParts[0]);
+      int minute = timeParts.length > 1 ? int.parse(timeParts[1]) : 0;
+      
+      if (amPm == 'pm' && hour < 12) {
+        hour += 12;
+      } else if (amPm == 'am' && hour == 12) {
+        hour = 0;
+      }
+      
+      final sessionTime = DateTime(now.year, now.month, now.day, hour, minute);
+      return now.isBefore(sessionTime);
+    } catch (_) {
+      return true;
+    }
+  }
+
+  void _sendWhatsAppReminder(String nickname, String number, BadmintonSession session) async {
+    final isToday = _isSessionToday(session);
+    final isTomorrow = _isSessionTomorrow(session);
+    final reminderType = isToday ? 'sameDay' : (isTomorrow ? 'dayBefore' : 'manual');
+
+    String cleanNumber = number.replaceAll(RegExp(r'[^\d+]'), '');
+    if (!cleanNumber.startsWith('+') && cleanNumber.isNotEmpty) {
+      cleanNumber = '+$cleanNumber';
+    }
+    final text = 'Hi $nickname! Just a reminder that you have a badminton session scheduled for ${session.date} at ${session.time} at ${session.location} (${session.court}). See you!';
+    final url = Uri.parse("https://wa.me/${Uri.encodeComponent(cleanNumber)}?text=${Uri.encodeComponent(text)}");
+    if (await canLaunchUrl(url)) {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
+      
+      final key = '${session.date}_${session.time}_${nickname}_$reminderType';
+      final prefs = await SharedPreferences.getInstance();
+      final currentList = prefs.getStringList('sent_whatsapp_reminders') ?? [];
+      if (!currentList.contains(key)) {
+        currentList.add(key);
+        await prefs.setStringList('sent_whatsapp_reminders', currentList);
+        if (mounted) {
+          setState(() {
+            _sentReminderKeys.add(key);
+          });
+        }
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open WhatsApp.'),
+            backgroundColor: ShuttleTheme.neonPink,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _saveWhatsappReminderVisibility(bool visible) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('show_whatsapp_reminders_section', visible);
+  }
+
+  bool get _shouldShowRemindersPanel {
+    if (!_isLoggedIn) return false;
+    if (_userRole == 'Admin') return true;
+    if (_userRole == 'Member') {
+      return _showWhatsappRemindersForMembers;
+    }
+    return false;
+  }
+
+  Future<void> _fetchGlobalSettings() async {
+    try {
+      final response = await http.get(Uri.parse(
+        'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/settings/global?key=$_firebaseApiKey'
+      )).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final fields = data['fields'] as Map<String, dynamic>?;
+        if (fields != null && fields['showWhatsappRemindersForMembers'] != null) {
+          final val = fields['showWhatsappRemindersForMembers']['booleanValue'] as bool? ?? false;
+          setState(() {
+            _showWhatsappRemindersForMembers = val;
+          });
+        }
+      }
+    } catch (e) {
+      print("Error fetching global settings: $e");
+    }
+  }
+
+  Future<void> _updateGlobalSettings(bool val) async {
+    setState(() {
+      _showWhatsappRemindersForMembers = val;
+    });
+    try {
+      await http.patch(
+        Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/settings/global?updateMask.fieldPaths=showWhatsappRemindersForMembers&key=$_firebaseApiKey'
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'fields': {
+            'showWhatsappRemindersForMembers': {
+              'booleanValue': val
+            }
+          }
+        })
+      ).timeout(const Duration(seconds: 5));
+    } catch (e) {
+      print("Error updating global settings: $e");
     }
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/session_model.dart';
 import '../theme.dart';
 
@@ -9,6 +10,9 @@ class ScheduleCard extends StatefulWidget {
   final Function(String playerName, bool isPending)? onRemovePlayer;
   final Function(int index, String playerName)? onAddRegularPlayer;
   final bool isLoggedIn;
+  final Map<String, String> playerWhatsappMap;
+  final Set<String> sentReminderKeys;
+  final Function(String nickname, String number, BadmintonSession session)? onWhatsAppReminderPressed;
 
   const ScheduleCard({
     Key? key,
@@ -18,6 +22,9 @@ class ScheduleCard extends StatefulWidget {
     this.onRemovePlayer,
     this.onAddRegularPlayer,
     this.isLoggedIn = false,
+    this.playerWhatsappMap = const {},
+    this.sentReminderKeys = const {},
+    this.onWhatsAppReminderPressed,
   }) : super(key: key);
 
   @override
@@ -26,6 +33,32 @@ class ScheduleCard extends StatefulWidget {
 
 class _ScheduleCardState extends State<ScheduleCard> {
   bool _isHovered = false;
+
+  void _sendWhatsAppReminder(String nickname, String number) async {
+    if (widget.onWhatsAppReminderPressed != null) {
+      widget.onWhatsAppReminderPressed!(nickname, number, widget.session);
+      return;
+    }
+    final session = widget.session;
+    String cleanNumber = number.replaceAll(RegExp(r'[^\d+]'), '');
+    if (!cleanNumber.startsWith('+') && cleanNumber.isNotEmpty) {
+      cleanNumber = '+$cleanNumber';
+    }
+    final text = 'Hi $nickname! Just a reminder that you have a badminton session scheduled for ${session.date} at ${session.time} at ${session.location} (${session.court}). See you!';
+    final url = Uri.parse("https://wa.me/${Uri.encodeComponent(cleanNumber)}?text=${Uri.encodeComponent(text)}");
+    if (await canLaunchUrl(url)) {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open WhatsApp.'),
+            backgroundColor: ShuttleTheme.neonPink,
+          ),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -169,6 +202,8 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                   !isEmpty &&
                                   player.toLowerCase().contains(widget.searchQuery.toLowerCase());
 
+                              final waNumber = isEmpty ? null : widget.playerWhatsappMap[player.trim().toLowerCase()];
+
                               return Padding(
                                 padding: const EdgeInsets.only(bottom: 6),
                                 child: SelectionContainer.disabled(
@@ -213,6 +248,27 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                                   : (hasMatch ? Colors.white : ShuttleTheme.neonYellow),
                                             ),
                                           ),
+                                          if (!isEmpty && waNumber != null && waNumber.isNotEmpty) ...[
+                                            const SizedBox(width: 6),
+                                            Builder(
+                                              builder: (context) {
+                                                final keyDayBefore = '${widget.session.date}_${widget.session.time}_${player}_dayBefore';
+                                                final keySameDay = '${widget.session.date}_${widget.session.time}_${player}_sameDay';
+                                                final isSent = widget.sentReminderKeys.contains(keyDayBefore) || widget.sentReminderKeys.contains(keySameDay);
+                                                return GestureDetector(
+                                                  onTap: () => _sendWhatsAppReminder(player, waNumber),
+                                                  child: Tooltip(
+                                                    message: isSent ? 'Reminder Sent (Click to resend)' : 'Send WhatsApp Reminder',
+                                                    child: Icon(
+                                                      isSent ? Icons.check_circle : Icons.chat_bubble_outline,
+                                                      size: 12,
+                                                      color: isSent ? ShuttleTheme.neonYellow : ShuttleTheme.neonTeal,
+                                                    ),
+                                                  ),
+                                                );
+                                              }
+                                            ),
+                                          ],
                                           if (!isEmpty && widget.isLoggedIn) ...[
                                             const SizedBox(width: 8),
                                             GestureDetector(
@@ -255,6 +311,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                               final hasMatch = widget.searchQuery.isNotEmpty &&
                                   player.toLowerCase().contains(widget.searchQuery.toLowerCase());
                               final playerDisplay = '${index + 1}. $player';
+                              final waNumber = widget.playerWhatsappMap[player.trim().toLowerCase()];
 
                               return Padding(
                                 padding: const EdgeInsets.only(bottom: 6),
@@ -288,17 +345,38 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                                 : ShuttleTheme.onBackground.withOpacity(0.5),
                                           ),
                                         ),
-                                         if (widget.isLoggedIn) ...[
-                                           const SizedBox(width: 8),
-                                           GestureDetector(
-                                             onTap: () => _confirmDeletePlayer(context, player, true),
-                                             child: const Icon(
-                                               Icons.close,
-                                               size: 14,
-                                               color: ShuttleTheme.neonPink,
-                                             ),
-                                           ),
-                                         ],
+                                        if (waNumber != null && waNumber.isNotEmpty) ...[
+                                          const SizedBox(width: 6),
+                                          Builder(
+                                            builder: (context) {
+                                              final keyDayBefore = '${widget.session.date}_${widget.session.time}_${player}_dayBefore';
+                                              final keySameDay = '${widget.session.date}_${widget.session.time}_${player}_sameDay';
+                                              final isSent = widget.sentReminderKeys.contains(keyDayBefore) || widget.sentReminderKeys.contains(keySameDay);
+                                              return GestureDetector(
+                                                onTap: () => _sendWhatsAppReminder(player, waNumber),
+                                                child: Tooltip(
+                                                  message: isSent ? 'Reminder Sent (Click to resend)' : 'Send WhatsApp Reminder',
+                                                  child: Icon(
+                                                    isSent ? Icons.check_circle : Icons.chat_bubble_outline,
+                                                    size: 12,
+                                                    color: isSent ? ShuttleTheme.neonYellow : ShuttleTheme.neonTeal,
+                                                  ),
+                                                ),
+                                              );
+                                            }
+                                          ),
+                                        ],
+                                        if (widget.isLoggedIn) ...[
+                                          const SizedBox(width: 8),
+                                          GestureDetector(
+                                            onTap: () => _confirmDeletePlayer(context, player, true),
+                                            child: const Icon(
+                                              Icons.close,
+                                              size: 14,
+                                              color: ShuttleTheme.neonPink,
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   ),
