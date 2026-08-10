@@ -36,13 +36,10 @@ class _MainViewState extends State<MainView> {
   String _pastedText = '';
   bool _rememberSchedule = false;
   bool _filterIncompleteRoster = false;
+  String _scheduleCategory = 'released'; // 'released', 'draft', or 'completed'
+  String _createSelectedCurrency = 'SGD';
 
-  String? _undoPlayerName;
-  String? _undoOldText;
-  int _undoCountdown = 10;
-  Timer? _undoTimer;
   Timer? _notificationSyncTimer;
-  bool _showUndoBanner = false;
 
   static const String _prefSessionsKey = 'shuttle_sessions';
   static const String _prefPastedTextKey = 'shuttle_pasted_text';
@@ -161,7 +158,6 @@ class _MainViewState extends State<MainView> {
     _createPriceController.dispose();
     _createMaxPlayersController.dispose();
     _textIntentSub?.cancel();
-    _undoTimer?.cancel();
     _notificationSyncTimer?.cancel();
     super.dispose();
   }
@@ -663,12 +659,23 @@ class _MainViewState extends State<MainView> {
   List<BadmintonSession> _getFilteredSessions() {
     List<BadmintonSession> filtered = _sessions;
 
-    if (_userRole != 'Admin') {
-      filtered = filtered.where((session) => session.status == 'released').toList();
+    if (_userRole != 'Admin' && _scheduleCategory == 'draft') {
+      _scheduleCategory = 'released';
     }
 
     if (_filterIncompleteRoster) {
       filtered = filtered.where((session) => session.isIncomplete).toList();
+    }
+
+    if (_scheduleCategory == 'released') {
+      filtered = filtered.where((session) => !_isSessionCompleted(session) && session.status == 'released').toList();
+    } else if (_scheduleCategory == 'draft') {
+      filtered = filtered.where((session) => !_isSessionCompleted(session) && session.status == 'draft').toList();
+    } else { // 'completed'
+      filtered = filtered.where((session) => _isSessionCompleted(session)).toList();
+      if (_userRole != 'Admin' && _userRole != 'Member') {
+        filtered = filtered.where((session) => session.status == 'released').toList();
+      }
     }
 
     if (_searchQuery.isNotEmpty) {
@@ -687,6 +694,16 @@ class _MainViewState extends State<MainView> {
   void _releaseSession(BadmintonSession session) async {
     final sessionValid = await _validateSessionAndPermissions();
     if (!sessionValid) return;
+
+    if (_isSessionCompleted(session)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Completed schedules cannot be released.'),
+          backgroundColor: ShuttleTheme.neonPink,
+        ),
+      );
+      return;
+    }
 
     setState(() {
       final index = _sessions.indexOf(session);
@@ -748,6 +765,47 @@ class _MainViewState extends State<MainView> {
 
     final latestSession = await _syncSingleScheduleFromFirestore(session) ?? session;
 
+    if (_isSessionCompleted(latestSession)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Completed schedules cannot be modified.'),
+            backgroundColor: ShuttleTheme.neonPink,
+          ),
+        );
+      }
+      return;
+    }
+
+    final cleanName = playerName.trim();
+    if (latestSession.players.any((p) => p.trim().toLowerCase() == cleanName.toLowerCase()) ||
+        latestSession.pendingPlayers.any((p) => p.trim().toLowerCase() == cleanName.toLowerCase())) {
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            backgroundColor: ShuttleTheme.surfaceContainerLowest,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+              side: const BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+            ),
+            title: const Text(
+              'DUPLICATE PLAYER',
+              style: TextStyle(color: ShuttleTheme.neonPink, fontWeight: FontWeight.bold),
+            ),
+            content: Text('"$playerName" is already in the roster for this session.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('OK', style: TextStyle(color: ShuttleTheme.neonTeal)),
+              ),
+            ],
+          ),
+        );
+      }
+      return;
+    }
+
     setState(() {
       final newPending = List<String>.from(latestSession.pendingPlayers)..add(playerName);
       final updatedSession = latestSession.copyWith(pendingPlayers: newPending);
@@ -784,6 +842,47 @@ class _MainViewState extends State<MainView> {
     if (!sessionValid) return;
 
     final latestSession = await _syncSingleScheduleFromFirestore(session) ?? session;
+
+    if (_isSessionCompleted(latestSession)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Completed schedules cannot be modified.'),
+            backgroundColor: ShuttleTheme.neonPink,
+          ),
+        );
+      }
+      return;
+    }
+
+    final cleanName = playerName.trim();
+    if (latestSession.players.any((p) => p.trim().toLowerCase() == cleanName.toLowerCase()) ||
+        latestSession.pendingPlayers.any((p) => p.trim().toLowerCase() == cleanName.toLowerCase())) {
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            backgroundColor: ShuttleTheme.surfaceContainerLowest,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+              side: const BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+            ),
+            title: const Text(
+              'DUPLICATE PLAYER',
+              style: TextStyle(color: ShuttleTheme.neonPink, fontWeight: FontWeight.bold),
+            ),
+            content: Text('"$playerName" is already in the roster for this session.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('OK', style: TextStyle(color: ShuttleTheme.neonTeal)),
+              ),
+            ],
+          ),
+        );
+      }
+      return;
+    }
 
     int targetIndex = index;
     if (index >= 0 && index < latestSession.players.length && latestSession.players[index].isNotEmpty) {
@@ -876,29 +975,95 @@ class _MainViewState extends State<MainView> {
     final String oldText = _pastedText;
     final latestSession = await _syncSingleScheduleFromFirestore(session) ?? session;
 
+    if (_isSessionCompleted(latestSession)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Completed schedules cannot be modified.'),
+            backgroundColor: ShuttleTheme.neonPink,
+          ),
+        );
+      }
+      return;
+    }
+
+    final bool stillExists = isPending 
+        ? latestSession.pendingPlayers.contains(playerName)
+        : latestSession.players.contains(playerName);
+
+    if (!stillExists) {
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (context) {
+            return AlertDialog(
+              backgroundColor: ShuttleTheme.surfaceContainerLowest,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+                side: const BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+              ),
+              title: const Text(
+                'ROSTER UPDATE',
+                style: TextStyle(color: ShuttleTheme.neonPink, fontWeight: FontWeight.bold),
+              ),
+              content: Text(
+                'The player "$playerName" has already been removed from this session by another user.',
+                style: const TextStyle(color: Colors.white),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('OK', style: TextStyle(color: ShuttleTheme.neonTeal)),
+                ),
+              ],
+            );
+          },
+        );
+      }
+      return;
+    }
+
     setState(() {
       final index = _sessions.indexWhere((s) => s.firestoreId == latestSession.firestoreId && s.date == latestSession.date && s.time == latestSession.time);
       if (index == -1) return;
 
-      final currentSession = _sessions[index];
       BadmintonSession updatedSession;
 
       if (isPending) {
-        final newPending = List<String>.from(currentSession.pendingPlayers)..remove(playerName);
-        updatedSession = currentSession.copyWith(pendingPlayers: newPending);
+        final newPending = List<String>.from(latestSession.pendingPlayers)..remove(playerName);
+        updatedSession = latestSession.copyWith(pendingPlayers: newPending);
       } else {
-        final newPlayers = List<String>.from(currentSession.players);
+        final newPlayers = List<String>.from(latestSession.players);
         final playerIndex = newPlayers.indexOf(playerName);
         if (playerIndex != -1) {
-          newPlayers[playerIndex] = '';
+          if (latestSession.pendingPlayers.isNotEmpty) {
+            final promotedPlayer = latestSession.pendingPlayers.first;
+            newPlayers[playerIndex] = promotedPlayer;
+            final newPending = List<String>.from(latestSession.pendingPlayers)..removeAt(0);
+            updatedSession = latestSession.copyWith(players: newPlayers, pendingPlayers: newPending);
+            
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('"$promotedPlayer" has been auto-promoted to the regular roster!'),
+                    backgroundColor: ShuttleTheme.neonTeal,
+                  ),
+                );
+              }
+            });
+          } else {
+            newPlayers[playerIndex] = '';
+            updatedSession = latestSession.copyWith(players: newPlayers);
+          }
+        } else {
+          updatedSession = latestSession;
         }
-        updatedSession = currentSession.copyWith(players: newPlayers);
       }
 
       _sessions[index] = updatedSession;
       _saveUpdatedSession(updatedSession);
 
-      // Rebuild the raw text block representation of the schedule
       final buffer = StringBuffer();
       for (int i = 0; i < _sessions.length; i++) {
         buffer.write(_sessions[i].toRawTextBlock());
@@ -907,132 +1072,15 @@ class _MainViewState extends State<MainView> {
         }
       }
       _pastedText = buffer.toString();
-
-      // Configure Undo state
-      _undoPlayerName = playerName;
-      _undoOldText = oldText;
-      _undoCountdown = 10;
-      _showUndoBanner = true;
     });
 
     final prefs = await SharedPreferences.getInstance();
     if (_rememberSchedule) {
       await prefs.setString(_prefPastedTextKey, _pastedText);
     }
-
-    // Start 10-second countdown timer
-    _undoTimer?.cancel();
-    _undoTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) return;
-      setState(() {
-        if (_undoCountdown > 1) {
-          _undoCountdown--;
-        } else {
-          _showUndoBanner = false;
-          _undoTimer?.cancel();
-        }
-      });
-    });
   }
 
-  void _triggerUndo() {
-    if (_undoOldText != null) {
-      setState(() {
-        _pastedText = _undoOldText!;
-        _sessions = ParserEngine.parse(_undoOldText!);
-        _showUndoBanner = false;
-      });
-      _savePreferences();
-      _undoTimer?.cancel();
-    }
-  }
 
-  void _closeUndoBanner() {
-    setState(() {
-      _showUndoBanner = false;
-    });
-    _undoTimer?.cancel();
-  }
-
-  Widget _buildUndoBanner() {
-    if (!_showUndoBanner) return const SizedBox.shrink();
-
-    return Positioned(
-      bottom: 16.0,
-      left: 16.0,
-      right: 16.0,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-        decoration: BoxDecoration(
-          color: ShuttleTheme.surfaceBright.withOpacity(0.9),
-          borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-          border: Border.all(color: ShuttleTheme.neonPink, width: 1.5),
-          boxShadow: [
-            BoxShadow(
-              color: ShuttleTheme.neonPink.withOpacity(0.3),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.delete_outline, color: ShuttleTheme.neonPink, size: 20),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Removed ${_undoPlayerName ?? "player"} from roster',
-                    style: ShuttleTheme.bodyMd.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Auto-closing in ${_undoCountdown}s...',
-                    style: ShuttleTheme.bodySm.copyWith(
-                      fontSize: 10,
-                      color: ShuttleTheme.onBackground.withOpacity(0.4),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            TextButton(
-              onPressed: _triggerUndo,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                backgroundColor: ShuttleTheme.neonYellow.withOpacity(0.1),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                ),
-              ),
-              child: Text(
-                'UNDO',
-                style: ShuttleTheme.labelCaps.copyWith(
-                  color: ShuttleTheme.neonYellow,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 11,
-                ),
-              ),
-            ),
-            const SizedBox(width: 4),
-            IconButton(
-              icon: const Icon(Icons.close, color: Colors.white70, size: 18),
-              onPressed: _closeUndoBanner,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Map<String, List<BadmintonSession>> _groupSessionsByMonth(List<BadmintonSession> filtered) {
     final Map<String, List<BadmintonSession>> groups = {};
@@ -1182,12 +1230,7 @@ class _MainViewState extends State<MainView> {
           ),
         ),
       ),
-      body: Stack(
-        children: [
-          _buildBody(),
-          _buildUndoBanner(),
-        ],
-      ),
+      body: _buildBody(),
       bottomNavigationBar: BottomNavBar(
         currentIndex: _currentTab,
         isAdmin: _userRole == 'Admin',
@@ -1347,21 +1390,57 @@ class _MainViewState extends State<MainView> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _createPriceController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    style: const TextStyle(color: Colors.white),
-                    decoration: InputDecoration(
-                      labelText: 'Price RM (e.g. 15.00)',
-                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
-                      enabledBorder: OutlineInputBorder(
-                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                   Row(
+                    children: [
+                      SizedBox(
+                        width: 100,
+                        child: DropdownButtonFormField<String>(
+                          value: _createSelectedCurrency,
+                          dropdownColor: ShuttleTheme.surfaceContainerLowest,
+                          style: const TextStyle(color: Colors.white),
+                          decoration: InputDecoration(
+                            labelText: 'Currency',
+                            labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                            enabledBorder: OutlineInputBorder(
+                              borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                            ),
+                            focusedBorder: const OutlineInputBorder(
+                              borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                            ),
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 'SGD', child: Text('SGD')),
+                            DropdownMenuItem(value: 'RM', child: Text('RM')),
+                            DropdownMenuItem(value: 'USD', child: Text('USD')),
+                          ],
+                          onChanged: (val) {
+                            if (val != null) {
+                              setStateScreen(() {
+                                _createSelectedCurrency = val;
+                              });
+                            }
+                          },
+                        ),
                       ),
-                      focusedBorder: const OutlineInputBorder(
-                        borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: TextField(
+                          controller: _createPriceController,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          style: const TextStyle(color: Colors.white),
+                          decoration: InputDecoration(
+                            labelText: 'Price (e.g. 15.00)',
+                            labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                            enabledBorder: OutlineInputBorder(
+                              borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                            ),
+                            focusedBorder: const OutlineInputBorder(
+                              borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                   const SizedBox(height: 16),
                   TextField(
@@ -1449,6 +1528,7 @@ class _MainViewState extends State<MainView> {
                           maxPlayers: maxP,
                           price: price > 0 ? price : null,
                           status: _createSelectedStatus,
+                          currency: _createSelectedCurrency,
                         );
 
                         final docId = await _saveScheduleToFirestore(newSession);
@@ -1529,7 +1609,7 @@ class _MainViewState extends State<MainView> {
     final grouped = _groupSessionsByMonth(filtered);
     final allPlayers = _getDistinctPlayers();
 
-    final sessionsToUse = _userRole == 'Admin'
+    final sessionsToUse = (_userRole == 'Admin' || _userRole == 'Member')
         ? _sessions
         : _sessions.where((session) => session.status == 'released').toList();
 
@@ -1939,6 +2019,130 @@ class _MainViewState extends State<MainView> {
         ),
         const SizedBox(height: ShuttleTheme.sm),
 
+        Container(
+          height: 38,
+          decoration: BoxDecoration(
+            color: ShuttleTheme.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+            border: Border.all(color: ShuttleTheme.neonPink.withOpacity(0.2), width: 1.2),
+          ),
+          padding: const EdgeInsets.all(3),
+          child: Row(
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _scheduleCategory = 'released';
+                    });
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: _scheduleCategory == 'released'
+                          ? ShuttleTheme.neonPink.withOpacity(0.15)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                      border: Border.all(
+                        color: _scheduleCategory == 'released'
+                            ? ShuttleTheme.neonPink
+                            : Colors.transparent,
+                        width: 1.0,
+                      ),
+                    ),
+                    child: Text(
+                      'RELEASED',
+                      style: ShuttleTheme.labelCaps.copyWith(
+                        color: _scheduleCategory == 'released'
+                            ? ShuttleTheme.neonPink
+                            : ShuttleTheme.secondary,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              if (_userRole == 'Admin') ...[
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        _scheduleCategory = 'draft';
+                      });
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: _scheduleCategory == 'draft'
+                            ? ShuttleTheme.neonYellow.withOpacity(0.15)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                        border: Border.all(
+                          color: _scheduleCategory == 'draft'
+                              ? ShuttleTheme.neonYellow
+                              : Colors.transparent,
+                          width: 1.0,
+                        ),
+                      ),
+                      child: Text(
+                        'DRAFT',
+                        style: ShuttleTheme.labelCaps.copyWith(
+                          color: _scheduleCategory == 'draft'
+                              ? ShuttleTheme.neonYellow
+                              : ShuttleTheme.secondary,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
+              Expanded(
+                child: GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _scheduleCategory = 'completed';
+                    });
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: _scheduleCategory == 'completed'
+                          ? ShuttleTheme.neonTeal.withOpacity(0.15)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                      border: Border.all(
+                        color: _scheduleCategory == 'completed'
+                            ? ShuttleTheme.neonTeal
+                            : Colors.transparent,
+                        width: 1.0,
+                      ),
+                    ),
+                    child: Text(
+                      'COMPLETED',
+                      style: ShuttleTheme.labelCaps.copyWith(
+                        color: _scheduleCategory == 'completed'
+                            ? ShuttleTheme.neonTeal
+                            : ShuttleTheme.secondary,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: ShuttleTheme.md),
+
         if (filtered.isEmpty)
           Container(
             padding: const EdgeInsets.all(ShuttleTheme.xl),
@@ -1993,24 +2197,29 @@ class _MainViewState extends State<MainView> {
                   itemCount: sessionsInMonth.length,
                   separatorBuilder: (_, __) => const SizedBox(height: ShuttleTheme.sm),
                   itemBuilder: (context, idx) {
+                    final session = sessionsInMonth[idx];
+                    final isCompleted = _isSessionCompleted(session);
                     return ScheduleCard(
-                      session: sessionsInMonth[idx],
+                      session: session,
                       searchQuery: _searchQuery,
-                      isLoggedIn: _hasWriteAccess,
-                      isAdmin: _userRole == 'Admin',
+                      isLoggedIn: _hasWriteAccess && !isCompleted,
+                      isAdmin: (_userRole == 'Admin') && !isCompleted,
                       playerWhatsappMap: _playerWhatsappMap,
                       sentReminderKeys: _sentReminderKeys,
                       onWhatsAppReminderPressed: (nick, num, sess) => _sendWhatsAppReminder(nick, num, sess),
                       onReleasePressed: _releaseSession,
                       onEditPressed: _showEditScheduleDialog,
                       onAddPendingPlayer: (playerName) {
-                        _addPendingPlayerToSession(sessionsInMonth[idx], playerName);
+                        if (isCompleted) return;
+                        _addPendingPlayerToSession(session, playerName);
                       },
                       onRemovePlayer: (playerName, isPending) {
-                        _removePlayerFromSession(sessionsInMonth[idx], playerName, isPending);
+                        if (isCompleted) return;
+                        _removePlayerFromSession(session, playerName, isPending);
                       },
                       onAddRegularPlayer: (index, playerName) {
-                        _addRegularPlayerToSession(sessionsInMonth[idx], index, playerName);
+                        if (isCompleted) return;
+                        _addRegularPlayerToSession(session, index, playerName);
                       },
                     );
                   },
@@ -3007,13 +3216,34 @@ class _MainViewState extends State<MainView> {
   }
 
   void _showEditScheduleDialog(BadmintonSession session) {
+    if (_userRole != 'Admin') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Only administrators can edit the schedule.'),
+          backgroundColor: ShuttleTheme.neonPink,
+        ),
+      );
+      return;
+    }
+
+    if (_isSessionCompleted(session)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Completed schedules cannot be modified.'),
+          backgroundColor: ShuttleTheme.neonPink,
+        ),
+      );
+      return;
+    }
+
     final dateController = TextEditingController(text: session.date);
     final timeController = TextEditingController(text: session.time);
     final locationController = TextEditingController(text: session.location);
     final courtController = TextEditingController(text: session.court);
     final priceController = TextEditingController(text: session.price?.toStringAsFixed(2) ?? '');
     final maxPlayersController = TextEditingController(text: session.maxPlayers.toString());
-    String selectedStatus = session.status;
+    String selectedStatus = (session.status == 'draft') ? 'draft' : 'released';
+    String selectedCurrency = session.currency;
 
     showDialog(
       context: context,
@@ -3158,20 +3388,57 @@ class _MainViewState extends State<MainView> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      TextField(
-                        controller: priceController,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        style: const TextStyle(color: Colors.white),
-                        decoration: InputDecoration(
-                          labelText: 'Price RM (e.g. 15.00)',
-                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
-                          enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                       Row(
+                        children: [
+                          SizedBox(
+                            width: 100,
+                            child: DropdownButtonFormField<String>(
+                              value: selectedCurrency,
+                              dropdownColor: ShuttleTheme.surfaceContainerLowest,
+                              style: const TextStyle(color: Colors.white),
+                              decoration: InputDecoration(
+                                labelText: 'Currency',
+                                labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                                enabledBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                                ),
+                                focusedBorder: const OutlineInputBorder(
+                                  borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                                ),
+                              ),
+                              items: const [
+                                DropdownMenuItem(value: 'SGD', child: Text('SGD')),
+                                DropdownMenuItem(value: 'RM', child: Text('RM')),
+                                DropdownMenuItem(value: 'USD', child: Text('USD')),
+                              ],
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setStateDialog(() {
+                                    selectedCurrency = val;
+                                  });
+                                }
+                              },
+                            ),
                           ),
-                          focusedBorder: const OutlineInputBorder(
-                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextField(
+                              controller: priceController,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              style: const TextStyle(color: Colors.white),
+                              decoration: InputDecoration(
+                                labelText: 'Price (e.g. 15.00)',
+                                labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                                enabledBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                                ),
+                                focusedBorder: const OutlineInputBorder(
+                                  borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                       const SizedBox(height: 12),
                       TextField(
@@ -3275,10 +3542,13 @@ class _MainViewState extends State<MainView> {
                       maxPlayers: maxP,
                       price: price > 0 ? price : null,
                       status: selectedStatus,
+                      currency: selectedCurrency,
                     );
 
                     setState(() {
-                      final index = _sessions.indexOf(session);
+                      final index = _sessions.indexWhere((s) =>
+                          (s.firestoreId != null && s.firestoreId == session.firestoreId) ||
+                          (s.firestoreId == null && s.date == session.date && s.time == session.time && s.location == session.location));
                       if (index != -1) {
                         _sessions[index] = updatedSession;
                       }
@@ -4602,6 +4872,64 @@ class _MainViewState extends State<MainView> {
       if (monthNum == null) return false;
       
       return now.day == day && now.month == monthNum && now.year == now.year;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool _isSessionCompleted(BadmintonSession session) {
+    try {
+      final now = DateTime.now();
+      final datePart = session.date.split(',').first.trim().toLowerCase();
+      final parts = datePart.split(RegExp(r'\s+'));
+      if (parts.length < 2) return false;
+      
+      final monthStr = parts[0];
+      final dayStr = parts[1];
+      final day = int.tryParse(dayStr);
+      if (day == null) return false;
+      
+      int? monthNum;
+      final months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+      for (int i = 0; i < months.length; i++) {
+        if (monthStr.startsWith(months[i])) {
+          monthNum = i + 1;
+          break;
+        }
+      }
+      if (monthNum == null) return false;
+
+      int hour = 23;
+      int minute = 59;
+      if (session.time.isNotEmpty) {
+        try {
+          final timeParts = session.time.split(RegExp(r'\s*(?:-|to)\s*'));
+          final endPart = (timeParts.length > 1 ? timeParts[1] : timeParts[0]).trim().toLowerCase();
+          final amPm = endPart.contains('pm') ? 'pm' : (endPart.contains('am') ? 'am' : '');
+          final timeNumbers = endPart.replaceAll(RegExp(r'[^\d:]'), '');
+          final numParts = timeNumbers.split(':');
+          int parsedHour = int.parse(numParts[0]);
+          int parsedMinute = numParts.length > 1 ? int.parse(numParts[1]) : 0;
+          
+          if (amPm == 'pm' && parsedHour < 12) {
+            parsedHour += 12;
+          } else if (amPm == 'am' && parsedHour == 12) {
+            parsedHour = 0;
+          }
+          hour = parsedHour;
+          minute = parsedMinute;
+        } catch (_) {}
+      }
+      
+      int year = now.year;
+      if (now.month == 1 && monthNum == 12) {
+        year = now.year - 1;
+      } else if (now.month == 12 && monthNum == 1) {
+        year = now.year + 1;
+      }
+
+      final sessionDateTime = DateTime(year, monthNum, day, hour, minute);
+      return now.isAfter(sessionDateTime);
     } catch (_) {
       return false;
     }

@@ -91,28 +91,12 @@ class BottomNavBar extends StatelessWidget {
             )
           ] : [],
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              isActive ? activeIcon : icon,
-              color: isActive 
-                  ? Colors.white 
-                  : ShuttleTheme.secondary,
-              size: 24,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label.toUpperCase(),
-              style: ShuttleTheme.labelCaps.copyWith(
-                color: isActive 
-                    ? Colors.white 
-                    : ShuttleTheme.secondary,
-                fontSize: 9,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ],
+        child: Icon(
+          isActive ? activeIcon : icon,
+          color: isActive 
+              ? Colors.white 
+              : ShuttleTheme.secondary,
+          size: 24,
         ),
       ),
     );

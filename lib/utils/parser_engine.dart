@@ -115,16 +115,33 @@ class ParserEngine {
     List<String> players = [];
     String month = 'UPCOMING';
     double? price;
+    String currency = 'SGD';
 
-    final priceRegex = RegExp(r'\b(?:price|fee|cost)\s*[:\-]?\s*(?:rm|\$)?\s*(\d+(?:\.\d{1,2})?)\b', caseSensitive: false);
+    final priceRegex = RegExp(r'\b(?:price|fee|cost)\s*[:\-]?\s*(rm|\$|sgd|myr|usd)?\s*(\d+(?:\.\d{1,2})?)\b', caseSensitive: false);
     final priceMatch = priceRegex.firstMatch(block);
     if (priceMatch != null) {
-      price = double.tryParse(priceMatch.group(1) ?? '');
+      final currencyPrefix = priceMatch.group(1)?.toLowerCase();
+      if (currencyPrefix == 'rm' || currencyPrefix == 'myr') {
+        currency = 'RM';
+      } else if (currencyPrefix == 'usd') {
+        currency = 'USD';
+      } else if (currencyPrefix == '\$' || currencyPrefix == 'sgd') {
+        currency = 'SGD';
+      }
+      price = double.tryParse(priceMatch.group(2) ?? '');
     } else {
-      final inlinePriceRegex = RegExp(r'\((?:price|fee|cost)\s*[:\-]\s*(?:rm|\$)?\s*(\d+(?:\.\d{1,2})?)\)', caseSensitive: false);
+      final inlinePriceRegex = RegExp(r'\((?:price|fee|cost)\s*[:\-]\s*(rm|\$|sgd|myr|usd)?\s*(\d+(?:\.\d{1,2})?)\)', caseSensitive: false);
       final inlineMatch = inlinePriceRegex.firstMatch(block);
       if (inlineMatch != null) {
-        price = double.tryParse(inlineMatch.group(1) ?? '');
+        final currencyPrefix = inlineMatch.group(1)?.toLowerCase();
+        if (currencyPrefix == 'rm' || currencyPrefix == 'myr') {
+          currency = 'RM';
+        } else if (currencyPrefix == 'usd') {
+          currency = 'USD';
+        } else if (currencyPrefix == '\$' || currencyPrefix == 'sgd') {
+          currency = 'SGD';
+        }
+        price = double.tryParse(inlineMatch.group(2) ?? '');
       }
     }
     String status = 'released';
@@ -397,6 +414,7 @@ class ParserEngine {
       maxPlayers: maxPlayers,
       price: price,
       status: status,
+      currency: currency,
     );
   }
 

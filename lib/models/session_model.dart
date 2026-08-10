@@ -12,6 +12,7 @@ class BadmintonSession {
   final int maxPlayers;
   final double? price;
   final String status;
+  final String currency;
   final String? firestoreId;
 
   BadmintonSession({
@@ -26,6 +27,7 @@ class BadmintonSession {
     this.maxPlayers = 0,
     this.price,
     this.status = 'released',
+    this.currency = 'SGD',
     this.firestoreId,
   });
 
@@ -41,6 +43,7 @@ class BadmintonSession {
     int? maxPlayers,
     double? price,
     String? status,
+    String? currency,
     String? firestoreId,
   }) {
     final newPlayers = players ?? this.players;
@@ -63,6 +66,7 @@ class BadmintonSession {
       maxPlayers: computedMaxPlayers,
       price: price ?? this.price,
       status: status ?? this.status,
+      currency: currency ?? this.currency,
       firestoreId: firestoreId ?? this.firestoreId,
     );
   }
@@ -84,7 +88,7 @@ class BadmintonSession {
       header += ', $location';
     }
     if (price != null && price! > 0) {
-      header += ' (Price: \$${price!.toStringAsFixed(2)})';
+      header += ' (Price: $currency ${price!.toStringAsFixed(2)})';
     }
     if (status != 'released') {
       header += ' (Status: $status)';
@@ -119,6 +123,7 @@ class BadmintonSession {
       'maxPlayers': maxPlayers,
       'price': price,
       'status': status,
+      'currency': currency,
       'firestoreId': firestoreId,
     };
   }
@@ -138,6 +143,7 @@ class BadmintonSession {
       maxPlayers: json['maxPlayers'] as int? ?? 0,
       price: json['price'] != null ? (json['price'] as num).toDouble() : null,
       status: json['status'] as String? ?? 'released',
+      currency: json['currency'] as String? ?? 'SGD',
       firestoreId: json['firestoreId'] as String?,
     );
   }

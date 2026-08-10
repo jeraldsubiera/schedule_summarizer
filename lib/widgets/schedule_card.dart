@@ -222,7 +222,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                'RM ${session.price!.toStringAsFixed(2)}',
+                                '${session.currency} ${session.price!.toStringAsFixed(2)}',
                                 style: ShuttleTheme.bodyMd.copyWith(
                                   color: ShuttleTheme.neonYellow,
                                   fontWeight: FontWeight.bold,
@@ -586,47 +586,32 @@ class _ScheduleCardState extends State<ScheduleCard> {
                             ),
                           ],
                         ],
-                        if (session.isIncomplete && widget.isLoggedIn) ...[
-                          const SizedBox(height: 8),
-                          InkWell(
-                            onTap: () => _showAddRegularPlayerDialog(context),
-                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                            child: Container(
-                              alignment: Alignment.center,
-                              padding: const EdgeInsets.symmetric(
-                                  vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: ShuttleTheme.neonYellow.withOpacity(0.15),
-                                borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                                border: Border.all(
-                                  color: ShuttleTheme.neonYellow.withOpacity(0.6),
-                                  width: 1.0,
+                        if (widget.isLoggedIn) ...[
+                          const SizedBox(height: 10),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.info_outline,
+                                  size: 12,
+                                  color: ShuttleTheme.onBackground.withOpacity(0.4),
                                 ),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.add,
-                                    size: 10,
-                                    color: ShuttleTheme.neonYellow,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    'ADD PLAYER',
-                                    style: ShuttleTheme.labelCaps.copyWith(
-                                      color: ShuttleTheme.neonYellow,
-                                      fontSize: 8,
-                                      fontWeight: FontWeight.w900,
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'To join the roster, tap any (Open) slot.',
+                                    style: ShuttleTheme.bodySm.copyWith(
+                                      color: ShuttleTheme.onBackground.withOpacity(0.5),
+                                      fontSize: 10,
+                                      fontStyle: FontStyle.italic,
                                     ),
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
-                      ],
+                        ],
                     ],
                   ),
                 ),
