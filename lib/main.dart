@@ -24,9 +24,9 @@ class _ShuttleSummaryAppState extends State<ShuttleSummaryApp> {
 
   Future<void> _loadTheme() async {
     final prefs = await SharedPreferences.getInstance();
-    final modeStr = prefs.getString('app_theme_mode') ?? 'cyber';
-    ShuttleThemeMode mode = ShuttleThemeMode.cyber;
-    if (modeStr == 'dark') mode = ShuttleThemeMode.dark;
+    final modeStr = prefs.getString('app_theme_mode') ?? 'dark';
+    ShuttleThemeMode mode = ShuttleThemeMode.dark;
+    if (modeStr == 'cyber') mode = ShuttleThemeMode.cyber;
     if (modeStr == 'plain') mode = ShuttleThemeMode.plain;
     if (modeStr == 'contrast') mode = ShuttleThemeMode.contrast;
     ShuttleTheme.currentMode = mode;
@@ -36,6 +36,7 @@ class _ShuttleSummaryAppState extends State<ShuttleSummaryApp> {
   Widget build(BuildContext context) {
     final shared = Uri.base.queryParameters['shared'] ?? '';
     final invite = Uri.base.queryParameters['invite'] ?? '';
+    final inviteClub = Uri.base.queryParameters['club'] ?? '';
     return ValueListenableBuilder<ShuttleThemeMode>(
       valueListenable: ShuttleTheme.themeNotifier,
       builder: (context, currentMode, _) {
@@ -46,6 +47,7 @@ class _ShuttleSummaryAppState extends State<ShuttleSummaryApp> {
           home: ResponsiveFrameSelector(
             initialSharedText: shared,
             initialInviteEmail: invite,
+            initialInviteClubId: inviteClub,
           ),
         );
       },
@@ -56,10 +58,12 @@ class _ShuttleSummaryAppState extends State<ShuttleSummaryApp> {
 class ResponsiveFrameSelector extends StatefulWidget {
   final String initialSharedText;
   final String initialInviteEmail;
+  final String initialInviteClubId;
   const ResponsiveFrameSelector({
     super.key,
     this.initialSharedText = '',
     this.initialInviteEmail = '',
+    this.initialInviteClubId = '',
   });
 
   @override
@@ -120,6 +124,7 @@ class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
       return MainView(
         initialSharedText: widget.initialSharedText,
         initialInviteEmail: widget.initialInviteEmail,
+        initialInviteClubId: widget.initialInviteClubId,
       );
     }
 
@@ -291,6 +296,7 @@ class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
                   child: MainView(
                     initialSharedText: widget.initialSharedText,
                     initialInviteEmail: widget.initialInviteEmail,
+                    initialInviteClubId: widget.initialInviteClubId,
                   ),
                 ),
               ),

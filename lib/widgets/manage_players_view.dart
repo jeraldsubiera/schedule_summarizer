@@ -8,7 +8,13 @@ import '../theme.dart';
 class ManagePlayersView extends StatefulWidget {
   final String firebaseApiKey;
   final VoidCallback onSessionExpired;
-  const ManagePlayersView({super.key, required this.firebaseApiKey, required this.onSessionExpired});
+  final String clubId;
+  const ManagePlayersView({
+    super.key,
+    required this.firebaseApiKey,
+    required this.onSessionExpired,
+    required this.clubId,
+  });
 
   @override
   State<ManagePlayersView> createState() => _ManagePlayersViewState();
@@ -97,7 +103,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
         final data = jsonDecode(response.body);
         final docs = data['documents'] as List<dynamic>?;
         if (docs != null) {
-          return docs.map((doc) {
+          final mapped = docs.map((doc) {
             final namePath = doc['name'] as String;
             final email = namePath.split('/').last;
             final fields = doc['fields'] as Map<String, dynamic>?;
@@ -114,14 +120,19 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
             final hideEmail = (fields != null && fields['hideEmail'] != null)
                 ? (fields['hideEmail']['booleanValue'] as bool? ?? false)
                 : false;
+            final clubId = (fields != null && fields['clubId'] != null)
+                ? (fields['clubId']['stringValue'] as String? ?? '')
+                : '';
             return {
               'email': email,
               'role': role,
               'memberRequest': memberRequest ? 'true' : 'false',
               'nickname': nickname,
-              'hideEmail': hideEmail ? 'true' : 'false'
+              'hideEmail': hideEmail ? 'true' : 'false',
+              'clubId': clubId
             };
           }).toList();
+          return mapped.where((u) => u['clubId'] == widget.clubId).toList();
         }
       }
     } catch (e) {
@@ -364,7 +375,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  'MANAGE PLAYERS',
+                  'MANAGE CLUB',
                   style: ShuttleTheme.headlineSm.copyWith(
                     color: ShuttleTheme.neonPink,
                     fontWeight: FontWeight.w900,
@@ -437,7 +448,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                             });
 
                             final origin = Uri.base.origin;
-                            final deepLink = '$origin/?invite=${Uri.encodeComponent(email)}';
+                            final deepLink = '$origin/?invite=${Uri.encodeComponent(email)}&club=${Uri.encodeComponent(widget.clubId)}';
                             
                             final success = await _sendInvitationEmail(email, deepLink);
                             

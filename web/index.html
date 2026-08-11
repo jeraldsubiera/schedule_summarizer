@@ -43,6 +43,75 @@
       user-select: none !important;
       -webkit-tap-highlight-color: transparent !important;
     }
+    
+    #splash {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #0c0f12;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 99999;
+      transition: opacity 0.5s ease-out;
+    }
+    .splash-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .glowing-circle {
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(0, 242, 254, 0.1) 0%, rgba(255, 0, 127, 0.05) 100%);
+      border: 2px solid rgba(0, 242, 254, 0.3);
+      box-shadow: 0 0 20px rgba(0, 242, 254, 0.2), inset 0 0 15px rgba(255, 0, 127, 0.1);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      margin-bottom: 24px;
+      animation: pulse 2s infinite alternate;
+    }
+    .ball-tween {
+      font-size: 52px;
+      display: inline-block;
+      animation: ballMotion 1.5s infinite ease-in-out;
+    }
+    .ball-tween::before {
+      content: '🏸';
+      animation: ballContent 6s infinite step-end;
+    }
+    .splash-text {
+      font-family: 'Inter', sans-serif;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      animation: glowText 1.5s infinite alternate;
+    }
+    @keyframes pulse {
+      0% { transform: scale(0.95); box-shadow: 0 0 15px rgba(0,242,254,0.1); }
+      100% { transform: scale(1.05); box-shadow: 0 0 30px rgba(255,0,127,0.3); border-color: rgba(255,0,127,0.4); }
+    }
+    @keyframes ballMotion {
+      0% { transform: scale(0.5) rotate(-45deg); opacity: 0; }
+      15%, 85% { transform: scale(1.1) rotate(0deg); opacity: 1; }
+      100% { transform: scale(0.5) rotate(45deg); opacity: 0; }
+    }
+    @keyframes ballContent {
+      0% { content: '🏸'; }
+      25% { content: '🏀'; }
+      50% { content: '⚽'; }
+      75% { content: '⛳'; }
+    }
+    @keyframes glowText {
+      0% { opacity: 0.6; text-shadow: 0 0 5px rgba(0,242,254,0.5); }
+      100% { opacity: 1; text-shadow: 0 0 15px rgba(255,0,127,0.8); }
+    }
   </style>
   <title>ShuttleSummary - Badminton Schedule Summarizer</title>
   <link rel="manifest" href="manifest.json">
@@ -93,6 +162,16 @@
     };
   </script>
 </head>
+<body>
+  <div id="splash">
+    <div class="splash-container">
+      <div class="glowing-circle">
+        <span class="ball-tween"></span>
+      </div>
+      <div class="splash-text">Loading Play Play Lah!</div>
+    </div>
+  </div>
+
   <script>
     function captureInvite() {
       let invite = new URLSearchParams(window.location.search).get('invite');

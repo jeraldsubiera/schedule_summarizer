@@ -45,7 +45,7 @@ class BottomNavBar extends StatelessWidget {
                 index: 2,
                 icon: Icons.admin_panel_settings_outlined,
                 activeIcon: Icons.admin_panel_settings,
-                label: 'Manage Players',
+                label: 'Manage Club',
               ),
             ] else ...[
               _buildNavItem(

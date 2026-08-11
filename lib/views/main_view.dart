@@ -20,10 +20,12 @@ import 'package:http/http.dart' as http;
 class MainView extends StatefulWidget {
   final String initialSharedText;
   final String initialInviteEmail;
+  final String initialInviteClubId;
   const MainView({
     super.key,
     this.initialSharedText = '',
     this.initialInviteEmail = '',
+    this.initialInviteClubId = '',
   });
 
   @override
@@ -62,6 +64,13 @@ class _MainViewState extends State<MainView> {
   String _userNickname = '';
   bool _userHideEmail = false;
   String _userWhatsapp = '';
+  String _clubId = '';
+  String _clubName = '';
+  final TextEditingController _clubNameController = TextEditingController();
+  List<Map<String, String>> _availableClubs = [];
+  String? _selectedClubId;
+  bool _isFetchingClubs = false;
+  bool _isRegisteringClub = false;
   Map<String, String> _playerWhatsappMap = {};
   Set<String> _sentReminderKeys = {};
   bool _showWhatsappRemindersSection = true;
@@ -74,6 +83,7 @@ class _MainViewState extends State<MainView> {
   final TextEditingController _createPriceController = TextEditingController();
   final TextEditingController _createMaxPlayersController = TextEditingController(text: '4');
   String _createSelectedStatus = 'draft';
+  bool _createSelectedIsPrivate = true;
 
   List<String> _notifications = [];
   bool _hasUnreadNotifications = false;
@@ -156,6 +166,7 @@ class _MainViewState extends State<MainView> {
     _createCourtController.dispose();
     _createPriceController.dispose();
     _createMaxPlayersController.dispose();
+    _clubNameController.dispose();
     _textIntentSub?.cancel();
     _notificationSyncTimer?.cancel();
     super.dispose();
@@ -201,6 +212,10 @@ class _MainViewState extends State<MainView> {
     if (inviteEmailParam.isNotEmpty) {
       await prefs.setString('pending_invite_email', inviteEmailParam);
     }
+    final inviteClubParam = widget.initialInviteClubId.trim();
+    if (inviteClubParam.isNotEmpty) {
+      await prefs.setString('pending_invite_club_id', inviteClubParam);
+    }
     final bool isLoggedIn = prefs.getBool('is_logged_in') ?? false;
     final String? loggedInUser = prefs.getString('logged_in_user');
     final String? loginProvider = prefs.getString('login_provider');
@@ -211,6 +226,7 @@ class _MainViewState extends State<MainView> {
     final String nickname = prefs.getString('login_nickname') ?? '';
     final bool hideEmail = prefs.getBool('login_hide_email') ?? false;
     final String whatsapp = prefs.getString('login_whatsapp') ?? '';
+    final String clubId = prefs.getString('login_club_id') ?? '';
 
     String? resolvedPicture = loginPicture;
     if (isLoggedIn && (resolvedPicture == null || resolvedPicture.isEmpty)) {
@@ -248,6 +264,7 @@ class _MainViewState extends State<MainView> {
       _userNickname = nickname;
       _userHideEmail = hideEmail;
       _userWhatsapp = whatsapp;
+      _clubId = clubId;
       _sentReminderKeys = sentSet;
       _showWhatsappRemindersSection = prefs.getBool('show_whatsapp_reminders_section') ?? true;
       _rememberSchedule = prefs.getBool(_prefRememberKey) ?? false;
@@ -265,6 +282,10 @@ class _MainViewState extends State<MainView> {
       }
       _sessions = localPastedSessions;
     });
+
+    if (clubId.isNotEmpty) {
+      _fetchClubNameOfUser(clubId);
+    }
 
     _fetchSchedulesFromFirestore().then((firestoreSchedules) {
       if (mounted) {
@@ -311,6 +332,7 @@ class _MainViewState extends State<MainView> {
           final nickVal = fields['nickname'] != null ? (fields['nickname']['stringValue'] as String? ?? '') : '';
           final hideEmailVal = fields['hideEmail'] != null ? (fields['hideEmail']['booleanValue'] as bool? ?? false) : false;
           final whatsappVal = fields['whatsapp'] != null ? (fields['whatsapp']['stringValue'] as String? ?? '') : '';
+          final clubIdVal = fields['clubId'] != null ? (fields['clubId']['stringValue'] as String? ?? '') : '';
           final prefs = await SharedPreferences.getInstance();
           if (roleVal != null) {
             await prefs.setString('login_role', roleVal);
@@ -319,6 +341,7 @@ class _MainViewState extends State<MainView> {
           await prefs.setString('login_nickname', nickVal);
           await prefs.setBool('login_hide_email', hideEmailVal);
           await prefs.setString('login_whatsapp', whatsappVal);
+          await prefs.setString('login_club_id', clubIdVal);
           if (mounted) {
             setState(() {
               if (roleVal != null) _userRole = roleVal;
@@ -326,7 +349,11 @@ class _MainViewState extends State<MainView> {
               _userNickname = nickVal;
               _userHideEmail = hideEmailVal;
               _userWhatsapp = whatsappVal;
+              _clubId = clubIdVal;
             });
+            if (clubIdVal.isNotEmpty) {
+              _fetchClubNameOfUser(clubIdVal);
+            }
           }
         }
       } else if (response.statusCode == 404) {
@@ -361,15 +388,20 @@ class _MainViewState extends State<MainView> {
           final reqVal = (fields['memberRequest'] != null)
               ? (fields['memberRequest']['booleanValue'] as bool? ?? false)
               : false;
+          final clubIdVal = (fields['clubId'] != null)
+              ? (fields['clubId']['stringValue'] as String? ?? '')
+              : '';
 
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString('login_role', role);
           await prefs.setBool('login_member_request', reqVal);
+          await prefs.setString('login_club_id', clubIdVal);
 
-          if (mounted && (role != _userRole || reqVal != _memberRequest)) {
+          if (mounted && (role != _userRole || reqVal != _memberRequest || clubIdVal != _clubId)) {
             setState(() {
               _userRole = role;
               _memberRequest = reqVal;
+              _clubId = clubIdVal;
             });
           }
           _syncNotifications();
@@ -528,6 +560,7 @@ class _MainViewState extends State<MainView> {
     await prefs.remove('login_role');
     await prefs.remove('login_member_request');
     await prefs.remove('login_whatsapp');
+    await prefs.remove('login_club_id');
 
     if (mounted) {
       setState(() {
@@ -539,6 +572,7 @@ class _MainViewState extends State<MainView> {
         _userRole = 'Player';
         _memberRequest = false;
         _userWhatsapp = '';
+        _clubId = '';
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -667,7 +701,9 @@ class _MainViewState extends State<MainView> {
     }
 
     if (_scheduleCategory == 'released') {
-      filtered = filtered.where((session) => !_isSessionCompleted(session) && session.status == 'released').toList();
+      filtered = filtered.where((session) => !_isSessionCompleted(session) && session.status == 'released' && session.isPrivate).toList();
+    } else if (_scheduleCategory == 'public') {
+      filtered = filtered.where((session) => !_isSessionCompleted(session) && session.status == 'released' && !session.isPrivate).toList();
     } else if (_scheduleCategory == 'draft') {
       filtered = filtered.where((session) => !_isSessionCompleted(session) && session.status == 'draft').toList();
     } else { // 'completed'
@@ -1399,7 +1435,7 @@ class _MainViewState extends State<MainView> {
         },
         {
           'index': 2,
-          'label': 'Manage Players',
+          'label': 'Manage Club',
           'icon': Icons.admin_panel_settings_outlined,
         },
       ] else ...[
@@ -1459,7 +1495,329 @@ class _MainViewState extends State<MainView> {
 
   bool get _hasWriteAccess => _isLoggedIn && (_userRole == 'Admin' || _userRole == 'Member');
 
+  Widget _buildClubRegistrationScreen() {
+    return StatefulBuilder(
+      builder: (context, setStateScreen) {
+        if (_memberRequest && _clubId.isNotEmpty) {
+          return Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(ShuttleTheme.marginMobile),
+              child: Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: ShuttleTheme.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                  border: Border.all(color: ShuttleTheme.neonYellow.withValues(alpha: 0.3)),
+                ),
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.hourglass_empty, size: 64, color: ShuttleTheme.neonYellow),
+                    const SizedBox(height: 16),
+                    Text(
+                      'ADMISSION REQUEST PENDING',
+                      style: ShuttleTheme.headlineSm.copyWith(
+                        color: ShuttleTheme.neonYellow,
+                        fontWeight: FontWeight.w900,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Your request to join the club (ID: $_clubId) is pending approval from the club Admin.\n\nOnce approved, you will be admitted as a Club Member.',
+                      style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.7)),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 24),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: ShuttleTheme.neonPink),
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      ),
+                      onPressed: () async {
+                        final success = await _requestToJoinClub(''); // Clear request
+                        if (success) {
+                          final prefs = await SharedPreferences.getInstance();
+                          await prefs.setBool('login_member_request', false);
+                          await prefs.setString('login_club_id', '');
+                          setState(() {
+                            _memberRequest = false;
+                            _clubId = '';
+                            _clubName = '';
+                          });
+                        }
+                      },
+                      child: Text(
+                        'CANCEL REQUEST',
+                        style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonPink),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(ShuttleTheme.marginMobile),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'GET STARTED',
+                style: ShuttleTheme.headlineMd.copyWith(
+                  color: ShuttleTheme.neonTeal,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'You are currently logged in as a Player. To use the application, you can either register a new club (and become its admin) or join an existing club.',
+                style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.7)),
+              ),
+              const SizedBox(height: 24),
+              // Register Club Card
+              Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: ShuttleTheme.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                  border: Border.all(color: ShuttleTheme.neonPink.withValues(alpha: 0.3)),
+                ),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'REGISTER A NEW CLUB',
+                      style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonPink, fontSize: 14),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _clubNameController,
+                      style: TextStyle(color: ShuttleTheme.onBackground),
+                      decoration: InputDecoration(
+                        labelText: 'Club Name',
+                        labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
+                        enabledBorder: OutlineInputBorder(
+                          borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderSide: BorderSide(color: ShuttleTheme.neonPink),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: ShuttleTheme.neonPink,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                          ),
+                        ),
+                        onPressed: _isRegisteringClub ? null : () async {
+                          final name = _clubNameController.text.trim();
+                          if (name.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: const Text('Please enter a club name.'),
+                                backgroundColor: ShuttleTheme.neonPink,
+                              ),
+                            );
+                            return;
+                          }
+                          setStateScreen(() {
+                            _isRegisteringClub = true;
+                          });
+                          final clubId = await _createClubInFirestore(name);
+                          if (clubId != null) {
+                            final success = await _updateFirestoreUserRoleAndClub(_loginEmail!, 'Admin', clubId);
+                            if (success) {
+                              final prefs = await SharedPreferences.getInstance();
+                              await prefs.setString('login_role', 'Admin');
+                              await prefs.setString('login_club_id', clubId);
+                              setState(() {
+                                _userRole = 'Admin';
+                                _clubId = clubId;
+                                _clubName = name;
+                              });
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Successfully registered club "$name"!'),
+                                  backgroundColor: ShuttleTheme.neonTeal,
+                                ),
+                              );
+                            } else {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: const Text('Failed to update user role to Admin.'),
+                                  backgroundColor: ShuttleTheme.neonPink,
+                                ),
+                              );
+                            }
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: const Text('Failed to create club. Please try again.'),
+                                backgroundColor: ShuttleTheme.neonPink,
+                              ),
+                            );
+                          }
+                          setStateScreen(() {
+                            _isRegisteringClub = false;
+                          });
+                        },
+                        child: _isRegisteringClub
+                            ? const CircularProgressIndicator(color: Colors.white)
+                            : Text(
+                                'REGISTER CLUB',
+                                style: ShuttleTheme.labelCaps.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+              // Join Club Card
+              Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: ShuttleTheme.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                  border: Border.all(color: ShuttleTheme.neonTeal.withValues(alpha: 0.3)),
+                ),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'JOIN AN EXISTING CLUB',
+                      style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonTeal, fontSize: 14),
+                    ),
+                    const SizedBox(height: 12),
+                    if (_isFetchingClubs)
+                      const Center(child: CircularProgressIndicator())
+                    else if (_availableClubs.isEmpty)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'No clubs available to join.',
+                            style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.6)),
+                          ),
+                          const SizedBox(height: 8),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(backgroundColor: ShuttleTheme.neonTeal),
+                            onPressed: () async {
+                              setStateScreen(() {
+                                _isFetchingClubs = true;
+                              });
+                              final clubs = await _fetchClubsFromFirestore();
+                              setStateScreen(() {
+                                _availableClubs = clubs;
+                                _isFetchingClubs = false;
+                              });
+                            },
+                            child: const Text('REFRESH CLUBS'),
+                          ),
+                        ],
+                      )
+                    else
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          DropdownButtonFormField<String>(
+                            dropdownColor: ShuttleTheme.surfaceContainerLowest,
+                            value: _selectedClubId,
+                            style: TextStyle(color: ShuttleTheme.onBackground),
+                            decoration: InputDecoration(
+                              labelText: 'Select Club',
+                              labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
+                              enabledBorder: OutlineInputBorder(
+                                borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                              ),
+                            ),
+                            items: _availableClubs.map((club) {
+                              return DropdownMenuItem<String>(
+                                value: club['id'],
+                                child: Text(club['name'] ?? '', style: TextStyle(color: ShuttleTheme.onBackground)),
+                              );
+                            }).toList(),
+                            onChanged: (val) {
+                              setStateScreen(() {
+                                _selectedClubId = val;
+                              });
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: ShuttleTheme.neonTeal,
+                                padding: const EdgeInsets.symmetric(vertical: 16),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                                ),
+                              ),
+                              onPressed: _selectedClubId == null ? null : () async {
+                                final selectedClubName = _availableClubs.firstWhere((c) => c['id'] == _selectedClubId)['name'];
+                                final success = await _requestToJoinClub(_selectedClubId!);
+                                if (success) {
+                                  final prefs = await SharedPreferences.getInstance();
+                                  await prefs.setBool('login_member_request', true);
+                                  await prefs.setString('login_club_id', _selectedClubId!);
+                                  setState(() {
+                                    _memberRequest = true;
+                                    _clubId = _selectedClubId!;
+                                    _clubName = selectedClubName ?? '';
+                                  });
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text('Requested to join "$selectedClubName" successfully!'),
+                                      backgroundColor: ShuttleTheme.neonTeal,
+                                    ),
+                                  );
+                                } else {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: const Text('Failed to submit admission request.'),
+                                      backgroundColor: ShuttleTheme.neonPink,
+                                    ),
+                                  );
+                                }
+                              },
+                              child: Text(
+                                'REQUEST TO JOIN',
+                                style: ShuttleTheme.labelCaps.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildBody() {
+    if (_isLoggedIn && _userRole == 'Player' && (_clubId.isEmpty || _memberRequest)) {
+      return _buildClubRegistrationScreen();
+    }
     if (_userRole == 'Admin') {
       switch (_currentTab) {
         case 0:
@@ -1470,6 +1828,7 @@ class _MainViewState extends State<MainView> {
           return ManagePlayersView(
             firebaseApiKey: _firebaseApiKey,
             onSessionExpired: _forceLogoutDeletedUser,
+            clubId: _clubId,
           );
         default:
           return _buildScheduleTab();
@@ -1699,6 +2058,20 @@ class _MainViewState extends State<MainView> {
                       }
                     },
                   ),
+                  const SizedBox(height: 16),
+                  SwitchListTile(
+                    title: Text(
+                      'Private Schedule (Club Members Only)',
+                      style: TextStyle(color: ShuttleTheme.onBackground),
+                    ),
+                    value: _createSelectedIsPrivate,
+                    activeColor: ShuttleTheme.neonPink,
+                    onChanged: (val) {
+                      setStateScreen(() {
+                        _createSelectedIsPrivate = val;
+                      });
+                    },
+                  ),
                   const SizedBox(height: 24),
                   SizedBox(
                     width: double.infinity,
@@ -1743,6 +2116,7 @@ class _MainViewState extends State<MainView> {
                           price: price > 0 ? price : null,
                           status: _createSelectedStatus,
                           currency: _createSelectedCurrency,
+                          isPrivate: _createSelectedIsPrivate,
                         );
 
                         final docId = await _saveScheduleToFirestore(newSession);
@@ -1780,6 +2154,7 @@ class _MainViewState extends State<MainView> {
                           _createPriceController.clear();
                           _createMaxPlayersController.text = '4';
                           _createSelectedStatus = 'draft';
+                          _createSelectedIsPrivate = true;
                           
                           _currentTab = 0;
                         });
@@ -1832,16 +2207,22 @@ class _MainViewState extends State<MainView> {
           s.location.trim().toLowerCase() == session.location.trim().toLowerCase() &&
           s.time.trim().toLowerCase() == session.time.trim().toLowerCase());
 
+      final clubIdVal = session.clubId ?? 'boBpQLSySd3kFaWSq6Wp';
+      final bool isCurrentClubSchedule = (clubIdVal == _clubId) || 
+                                         (clubIdVal == 'boBpQLSySd3kFaWSq6Wp' && _clubName.toLowerCase() == 'ppl') ||
+                                         (clubIdVal == 'boBpQLSySd3kFaWSq6Wp' && _clubId == 'boBpQLSySd3kFaWSq6Wp');
+
       return ScheduleCard(
         session: session,
         searchQuery: _searchQuery,
-        isLoggedIn: _hasWriteAccess && !isCompleted,
-        isAdmin: (_userRole == 'Admin') && !isCompleted,
+        isLoggedIn: _hasWriteAccess && !isCompleted && isCurrentClubSchedule,
+        isAdmin: (_userRole == 'Admin') && !isCompleted && isCurrentClubSchedule,
         playerWhatsappMap: _playerWhatsappMap,
         sentReminderKeys: _sentReminderKeys,
         onWhatsAppReminderPressed: (nick, num, sess) => _sendWhatsAppReminder(nick, num, sess),
         onReleasePressed: _releaseSession,
         onEditPressed: _showEditScheduleDialog,
+        onDeletePressed: _deleteSchedule,
         isStoredOnFirestore: isStoredOnFirestore,
         onAddSchedulePressed: () => _addSessionToFirestore(session),
         onToggleStatusPressed: () => _toggleSessionStatus(session),
@@ -2307,6 +2688,42 @@ class _MainViewState extends State<MainView> {
                       style: ShuttleTheme.labelCaps.copyWith(
                         color: _scheduleCategory == 'released'
                             ? ShuttleTheme.neonPink
+                            : ShuttleTheme.secondary,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _scheduleCategory = 'public';
+                    });
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: _scheduleCategory == 'public'
+                          ? ShuttleTheme.neonTeal.withValues(alpha: 0.15)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                      border: Border.all(
+                        color: _scheduleCategory == 'public'
+                            ? ShuttleTheme.neonTeal
+                            : Colors.transparent,
+                        width: 1.0,
+                      ),
+                    ),
+                    child: Text(
+                      'PUBLIC',
+                      style: ShuttleTheme.labelCaps.copyWith(
+                        color: _scheduleCategory == 'public'
+                            ? ShuttleTheme.neonTeal
                             : ShuttleTheme.secondary,
                         fontWeight: FontWeight.w900,
                         fontSize: 10,
@@ -2861,6 +3278,7 @@ class _MainViewState extends State<MainView> {
     }
 
     String userRole = 'Player';
+    String clubId = '';
     if (email != null && email.isNotEmpty) {
       try {
         final encodedEmail = Uri.encodeComponent(email);
@@ -2889,6 +3307,9 @@ class _MainViewState extends State<MainView> {
             if (fields['whatsapp'] != null) {
               _userWhatsapp = fields['whatsapp']['stringValue'] as String? ?? '';
             }
+            if (fields['clubId'] != null) {
+              clubId = fields['clubId']['stringValue'] as String? ?? '';
+            }
           }
         } else if (response.statusCode == 404) {
           // Auto register since they don't exist yet
@@ -2896,6 +3317,7 @@ class _MainViewState extends State<MainView> {
           userRole = 'Player';
           _memberRequest = false;
           _userWhatsapp = '';
+          clubId = '';
         }
       } catch (e) {
         print("Failed to fetch user role from Firestore: $e");
@@ -2906,6 +3328,7 @@ class _MainViewState extends State<MainView> {
     await prefs.setString('login_nickname', _userNickname);
     await prefs.setBool('login_hide_email', _userHideEmail);
     await prefs.setString('login_whatsapp', _userWhatsapp);
+    await prefs.setString('login_club_id', clubId);
 
     setState(() {
       _isLoggedIn = true;
@@ -2917,7 +3340,12 @@ class _MainViewState extends State<MainView> {
       _userNickname = _userNickname;
       _userHideEmail = _userHideEmail;
       _userWhatsapp = _userWhatsapp;
+      _clubId = clubId;
     });
+
+    if (clubId.isNotEmpty) {
+      _fetchClubNameOfUser(clubId);
+    }
 
     _startNotificationPolling();
     _syncNotifications();
@@ -3494,6 +3922,7 @@ class _MainViewState extends State<MainView> {
     final maxPlayersController = TextEditingController(text: session.maxPlayers.toString());
     String selectedStatus = (session.status == 'draft') ? 'draft' : 'released';
     String selectedCurrency = session.currency;
+    bool selectedIsPrivate = session.isPrivate;
 
     showDialog(
       context: context,
@@ -3733,6 +4162,20 @@ class _MainViewState extends State<MainView> {
                           }
                         },
                       ),
+                      const SizedBox(height: 12),
+                      SwitchListTile(
+                        title: Text(
+                          'Private Schedule (Club Members Only)',
+                          style: TextStyle(color: ShuttleTheme.onBackground),
+                        ),
+                        value: selectedIsPrivate,
+                        activeColor: ShuttleTheme.neonPink,
+                        onChanged: (val) {
+                          setStateDialog(() {
+                            selectedIsPrivate = val;
+                          });
+                        },
+                      ),
                     ],
                   ),
                 ),
@@ -3793,6 +4236,7 @@ class _MainViewState extends State<MainView> {
                       price: price > 0 ? price : null,
                       status: selectedStatus,
                       currency: selectedCurrency,
+                      isPrivate: selectedIsPrivate,
                     );
 
                     setState(() {
@@ -4115,7 +4559,27 @@ class _MainViewState extends State<MainView> {
                               ),
                             ),
                           ),
-                           const SizedBox(height: 16),
+                          if (_clubId.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: ShuttleTheme.neonYellow.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                border: Border.all(
+                                  color: ShuttleTheme.neonYellow,
+                                  width: 1.0,
+                                ),
+                              ),
+                              child: Text(
+                                'CLUB: ${_clubName.isNotEmpty ? _clubName.toUpperCase() : _clubId.toUpperCase()}${(_userRole == 'Player' && _memberRequest) ? " (PENDING ADMISSION)" : ""}',
+                                style: ShuttleTheme.labelCaps.copyWith(
+                                  color: ShuttleTheme.neonYellow,
+                                ),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 16),
                           if (_userRole == 'Player') ...[
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -4472,6 +4936,7 @@ class _MainViewState extends State<MainView> {
                       await prefs.remove('login_picture');
                       await prefs.remove('login_role');
                       await prefs.remove('login_member_request');
+                      await prefs.remove('login_club_id');
                       setState(() {
                         _isLoggedIn = false;
                         _loggedInUser = null;
@@ -4480,6 +4945,7 @@ class _MainViewState extends State<MainView> {
                         _loginPicture = null;
                         _userRole = 'Player';
                         _memberRequest = false;
+                        _clubId = '';
                       });
                       Navigator.of(context).pop();
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -4562,7 +5028,7 @@ class _MainViewState extends State<MainView> {
                   ),
                   const SizedBox(width: 8),
                    Text(
-                    'MANAGE PLAYERS',
+                    'MANAGE CLUB',
                     style: ShuttleTheme.headlineSm.copyWith(
                       color: ShuttleTheme.neonPink,
                       fontWeight: FontWeight.w900,
@@ -4771,7 +5237,8 @@ class _MainViewState extends State<MainView> {
                                         setStateDialog(() {
                                           isLoading = true;
                                         });
-                                        final success = await _updateFirestoreUserRole(email, newValue);
+                                        final hadReq = user['memberRequest'] == 'true';
+                                        final success = await _updateFirestoreUserRole(email, newValue, hadMemberRequest: hadReq);
                                         if (success) {
                                           loadUsers();
                                           ScaffoldMessenger.of(context).showSnackBar(
@@ -4842,11 +5309,30 @@ class _MainViewState extends State<MainView> {
             final docName = doc['name'] as String;
             final relativePath = docName.split('/documents/').last;
             final fields = doc['fields'] as Map?;
+            var clubIdVal = '';
+            if (fields != null && fields['club_id'] != null) {
+              clubIdVal = fields['club_id']['stringValue'] as String? ?? '';
+            }
+            if (clubIdVal.isEmpty) {
+              clubIdVal = 'boBpQLSySd3kFaWSq6Wp';
+            }
             if (fields != null && fields['jsonString'] != null) {
               final jsonStr = fields['jsonString']['stringValue'] as String;
               final sessionMap = jsonDecode(jsonStr) as Map<String, dynamic>;
               sessionMap['firestoreId'] = relativePath;
-              list.add(BadmintonSession.fromJson(sessionMap));
+              var session = BadmintonSession.fromJson(sessionMap);
+              
+              final isPrivateVal = (fields != null && fields['isPrivate'] != null)
+                  ? (fields['isPrivate']['booleanValue'] as bool? ?? session.isPrivate)
+                  : session.isPrivate;
+              session = session.copyWith(isPrivate: isPrivateVal, clubId: clubIdVal);
+              
+              final isMatch = (clubIdVal == _clubId) || 
+                              (clubIdVal == 'boBpQLSySd3kFaWSq6Wp' && _clubName.toLowerCase() == 'ppl') ||
+                              (clubIdVal == 'boBpQLSySd3kFaWSq6Wp' && _clubId == 'boBpQLSySd3kFaWSq6Wp');
+              if (isMatch || !isPrivateVal) {
+                list.add(session);
+              }
             }
           }
           return list;
@@ -4858,8 +5344,94 @@ class _MainViewState extends State<MainView> {
     return [];
   }
 
+  Future<bool> _deleteScheduleFromFirestore(String docName) async {
+    try {
+      final response = await http.delete(
+        Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/$docName?key=$_firebaseApiKey'
+        )
+      ).timeout(const Duration(seconds: 5));
+      return response.statusCode == 200;
+    } catch (e) {
+      print("Error deleting schedule: $e");
+      return false;
+    }
+  }
+
+  void _deleteSchedule(BadmintonSession session) async {
+    final sessionValid = await _validateSessionAndPermissions();
+    if (!sessionValid) return;
+    
+    // Check if session datetime is upcoming
+    final dt = _getSessionDateTime(session);
+    if (dt.isBefore(DateTime.now())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Cannot remove past schedules.'),
+          backgroundColor: ShuttleTheme.neonPink,
+        ),
+      );
+      return;
+    }
+    
+    // Show confirmation dialog
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: ShuttleTheme.surfaceContainerLowest,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+          side: BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+        ),
+        title: Text('DELETE SCHEDULE', style: TextStyle(color: ShuttleTheme.neonPink, fontWeight: FontWeight.bold)),
+        content: Text('Are you sure you want to delete this schedule? This action is permanent.', style: TextStyle(color: ShuttleTheme.onBackground)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text('CANCEL', style: TextStyle(color: ShuttleTheme.secondary)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: ShuttleTheme.neonPink),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text('DELETE', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+    
+    if (confirm == true) {
+      if (session.firestoreId != null) {
+        final success = await _deleteScheduleFromFirestore(session.firestoreId!);
+        if (success) {
+          setState(() {
+            _sessions.removeWhere((s) => s.firestoreId == session.firestoreId);
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Schedule deleted successfully.'),
+              backgroundColor: ShuttleTheme.neonTeal,
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Failed to delete schedule.'),
+              backgroundColor: ShuttleTheme.neonPink,
+            ),
+          );
+        }
+      } else {
+        // Local only
+        setState(() {
+          _sessions.remove(session);
+        });
+      }
+    }
+  }
+
   Future<String?> _saveScheduleToFirestore(BadmintonSession session) async {
     try {
+      final defaultClubId = _clubId.trim().isEmpty ? 'boBpQLSySd3kFaWSq6Wp' : _clubId.trim();
       final response = await http.post(
         Uri.parse(
           'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/schedules?key=$_firebaseApiKey'
@@ -4872,6 +5444,12 @@ class _MainViewState extends State<MainView> {
             },
             'status': {
               'stringValue': session.status
+            },
+            'club_id': {
+              'stringValue': defaultClubId
+            },
+            'isPrivate': {
+              'booleanValue': session.isPrivate
             }
           }
         })
@@ -4891,9 +5469,10 @@ class _MainViewState extends State<MainView> {
     if (session.firestoreId == null) return false;
     try {
       final docName = session.firestoreId!;
+      final defaultClubId = _clubId.trim().isEmpty ? 'boBpQLSySd3kFaWSq6Wp' : _clubId.trim();
       final response = await http.patch(
         Uri.parse(
-          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/$docName?updateMask.fieldPaths=jsonString&updateMask.fieldPaths=status&key=$_firebaseApiKey'
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/$docName?updateMask.fieldPaths=jsonString&updateMask.fieldPaths=status&updateMask.fieldPaths=club_id&updateMask.fieldPaths=isPrivate&key=$_firebaseApiKey'
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -4903,6 +5482,12 @@ class _MainViewState extends State<MainView> {
             },
             'status': {
               'stringValue': session.status
+            },
+            'club_id': {
+              'stringValue': defaultClubId
+            },
+            'isPrivate': {
+              'booleanValue': session.isPrivate
             }
           }
         })
@@ -4943,7 +5528,16 @@ class _MainViewState extends State<MainView> {
             final whatsapp = (fields != null && fields['whatsapp'] != null)
                 ? (fields['whatsapp']['stringValue'] as String? ?? '')
                 : '';
-            return {'email': email, 'role': role, 'nickname': nickname, 'whatsapp': whatsapp};
+            final memberRequest = (fields != null && fields['memberRequest'] != null)
+                ? (fields['memberRequest']['booleanValue'] as bool? ?? false)
+                : false;
+            return {
+              'email': email,
+              'role': role,
+              'nickname': nickname,
+              'whatsapp': whatsapp,
+              'memberRequest': memberRequest ? 'true' : 'false'
+            };
           }).toList();
         }
       }
@@ -4992,20 +5586,199 @@ class _MainViewState extends State<MainView> {
     return [];
   }
 
-  Future<bool> _updateFirestoreUserRole(String email, String role) async {
+  Future<String?> _createClubInFirestore(String name) async {
+    try {
+      final docId = DateTime.now().millisecondsSinceEpoch.toString();
+      final response = await http.post(
+        Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/clubs?documentId=$docId&key=$_firebaseApiKey'
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'fields': {
+            'id': {
+              'stringValue': docId
+            },
+            'name': {
+              'stringValue': name
+            },
+            'adminEmail': {
+              'stringValue': _loginEmail ?? ''
+            },
+            'createdAt': {
+              'stringValue': DateTime.now().toIso8601String()
+            }
+          }
+        })
+      ).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final docName = data['name'] as String;
+        return docName.split('/documents/').last.split('/').last;
+      }
+    } catch (e) {
+      print("Error creating club in Firestore: $e");
+    }
+    return null;
+  }
+
+  Future<List<Map<String, String>>> _fetchClubsFromFirestore() async {
+    try {
+      final response = await http.get(Uri.parse(
+        'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/clubs?key=$_firebaseApiKey'
+      )).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final docs = data['documents'] as List<dynamic>?;
+        if (docs != null) {
+          return docs.map((doc) {
+            final namePath = doc['name'] as String;
+            final clubId = namePath.split('/').last;
+            final fields = doc['fields'] as Map<String, dynamic>?;
+            final name = (fields != null && fields['name'] != null)
+                ? (fields['name']['stringValue'] as String? ?? 'Unnamed Club')
+                : 'Unnamed Club';
+            return {
+              'id': clubId,
+              'name': name,
+            };
+          }).toList();
+        }
+      }
+    } catch (e) {
+      print("Error fetching clubs: $e");
+    }
+    return [];
+  }
+
+  Future<void> _fetchClubNameOfUser(String clubId) async {
+    if (clubId.isEmpty) {
+      setState(() {
+        _clubName = '';
+      });
+      return;
+    }
+    try {
+      final response = await http.get(Uri.parse(
+        'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/clubs/$clubId?key=$_firebaseApiKey'
+      )).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final fields = data['fields'] as Map<String, dynamic>?;
+        final name = (fields != null && fields['name'] != null)
+            ? (fields['name']['stringValue'] as String? ?? 'Unnamed Club')
+            : 'Unnamed Club';
+        setState(() {
+          _clubName = name;
+        });
+      } else {
+        setState(() {
+          _clubName = clubId;
+        });
+      }
+    } catch (_) {
+      setState(() {
+        _clubName = clubId;
+      });
+    }
+  }
+
+  Future<bool> _requestToJoinClub(String clubId) async {
+    try {
+      final email = _loginEmail;
+      if (email == null) return false;
+      final encodedEmail = Uri.encodeComponent(email);
+      final response = await http.patch(
+        Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?updateMask.fieldPaths=clubId&updateMask.fieldPaths=memberRequest&key=$_firebaseApiKey'
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'fields': {
+            'clubId': {
+              'stringValue': clubId
+            },
+            'memberRequest': {
+              'booleanValue': true
+            }
+          }
+        })
+      ).timeout(const Duration(seconds: 5));
+      return response.statusCode == 200;
+    } catch (e) {
+      print("Error requesting to join club: $e");
+      return false;
+    }
+  }
+
+  Future<bool> _updateFirestoreUserRoleAndClub(String email, String role, String clubId) async {
     try {
       final encodedEmail = Uri.encodeComponent(email);
       final response = await http.patch(
         Uri.parse(
-          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?updateMask.fieldPaths=role&key=$_firebaseApiKey'
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?updateMask.fieldPaths=role&updateMask.fieldPaths=clubId&key=$_firebaseApiKey'
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
           'fields': {
             'role': {
               'stringValue': role
+            },
+            'clubId': {
+              'stringValue': clubId
             }
           }
+        })
+      ).timeout(const Duration(seconds: 5));
+      return response.statusCode == 200;
+    } catch (e) {
+      print("Error updating user role and club: $e");
+      return false;
+    }
+  }
+
+  Future<bool> _updateFirestoreUserRole(String email, String role, {bool hadMemberRequest = false}) async {
+    try {
+      final encodedEmail = Uri.encodeComponent(email);
+      
+      final Map<String, dynamic> fields = {
+        'role': {
+          'stringValue': role
+        }
+      };
+      
+      String mask = 'updateMask.fieldPaths=role';
+      
+      if (role == 'Member' || role == 'Admin') {
+        fields['admittedNotification'] = {'booleanValue': true};
+        fields['demotedNotification'] = {'booleanValue': false};
+        fields['rejectedNotification'] = {'booleanValue': false};
+        fields['memberRequest'] = {'booleanValue': false};
+        fields['clubId'] = {'stringValue': _clubId.isEmpty ? 'boBpQLSySd3kFaWSq6Wp' : _clubId};
+        mask += '&updateMask.fieldPaths=admittedNotification&updateMask.fieldPaths=demotedNotification&updateMask.fieldPaths=rejectedNotification&updateMask.fieldPaths=memberRequest&updateMask.fieldPaths=clubId';
+      } else if (role == 'Player') {
+        if (hadMemberRequest) {
+          fields['rejectedNotification'] = {'booleanValue': true};
+          fields['admittedNotification'] = {'booleanValue': false};
+          fields['demotedNotification'] = {'booleanValue': false};
+          fields['memberRequest'] = {'booleanValue': false};
+          mask += '&updateMask.fieldPaths=rejectedNotification&updateMask.fieldPaths=admittedNotification&updateMask.fieldPaths=demotedNotification&updateMask.fieldPaths=memberRequest';
+        } else {
+          fields['demotedNotification'] = {'booleanValue': true};
+          fields['admittedNotification'] = {'booleanValue': false};
+          fields['rejectedNotification'] = {'booleanValue': false};
+          fields['memberRequest'] = {'booleanValue': false};
+          mask += '&updateMask.fieldPaths=demotedNotification&updateMask.fieldPaths=admittedNotification&updateMask.fieldPaths=rejectedNotification&updateMask.fieldPaths=memberRequest';
+        }
+      }
+
+      final response = await http.patch(
+        Uri.parse(
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/users/$encodedEmail?$mask&key=$_firebaseApiKey'
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'fields': fields
         })
       ).timeout(const Duration(seconds: 5));
       return response.statusCode == 200;
@@ -5089,21 +5862,34 @@ class _MainViewState extends State<MainView> {
         ? widget.initialInviteEmail
         : (prefs.getString('pending_invite_email') ?? '')).trim().toLowerCase();
 
+    final inviteClub = (widget.initialInviteClubId.isNotEmpty
+        ? widget.initialInviteClubId
+        : (prefs.getString('pending_invite_club_id') ?? '')).trim();
+
     if (inviteEmail.isNotEmpty && inviteEmail == email.trim().toLowerCase()) {
       final welcomedKey = 'invite_welcomed_${email.toLowerCase()}';
       final alreadyWelcomed = prefs.getBool(welcomedKey) ?? false;
       if (!alreadyWelcomed) {
-        await _updateFirestoreUserRole(email, 'Member');
+        if (inviteClub.isNotEmpty) {
+          await _updateFirestoreUserRoleAndClub(email, 'Member', inviteClub);
+          await prefs.setString('login_club_id', inviteClub);
+        } else {
+          await _updateFirestoreUserRole(email, 'Member');
+        }
         await prefs.setString('login_role', 'Member');
         if (mounted) {
           setState(() {
             _userRole = 'Member';
+            if (inviteClub.isNotEmpty) {
+              _clubId = inviteClub;
+            }
             _notifications.insert(0, 'Welcome to Play Play Lah! You have accepted the invitation and are now a Member.');
             _hasUnreadNotifications = true;
           });
         }
         await prefs.setBool(welcomedKey, true);
         await prefs.remove('pending_invite_email');
+        await prefs.remove('pending_invite_club_id');
         
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _showWelcomeInviteDialog(email);

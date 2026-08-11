@@ -10,7 +10,7 @@ enum ShuttleThemeMode {
 
 class ShuttleTheme {
   static final ValueNotifier<ShuttleThemeMode> themeNotifier =
-      ValueNotifier<ShuttleThemeMode>(ShuttleThemeMode.cyber);
+      ValueNotifier<ShuttleThemeMode>(ShuttleThemeMode.dark);
 
   static ShuttleThemeMode get currentMode => themeNotifier.value;
   static set currentMode(ShuttleThemeMode mode) => themeNotifier.value = mode;

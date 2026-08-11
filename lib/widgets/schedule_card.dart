@@ -16,6 +16,7 @@ class ScheduleCard extends StatefulWidget {
   final Function(String nickname, String number, BadmintonSession session)? onWhatsAppReminderPressed;
   final ValueChanged<BadmintonSession>? onReleasePressed;
   final ValueChanged<BadmintonSession>? onEditPressed;
+  final ValueChanged<BadmintonSession>? onDeletePressed;
   final bool isStoredOnFirestore;
   final VoidCallback? onAddSchedulePressed;
   final VoidCallback? onToggleStatusPressed;
@@ -34,6 +35,7 @@ class ScheduleCard extends StatefulWidget {
     this.onWhatsAppReminderPressed,
     this.onReleasePressed,
     this.onEditPressed,
+    this.onDeletePressed,
     this.isStoredOnFirestore = false,
     this.onAddSchedulePressed,
     this.onToggleStatusPressed,
@@ -166,6 +168,19 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                   Icons.edit,
                                   size: 16,
                                   color: ShuttleTheme.neonTeal,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                onTap: () {
+                                  if (widget.onDeletePressed != null) {
+                                    widget.onDeletePressed!(session);
+                                  }
+                                },
+                                child: Icon(
+                                  Icons.delete_outline,
+                                  size: 16,
+                                  color: ShuttleTheme.neonPink,
                                 ),
                               ),
                             ],
@@ -535,6 +550,31 @@ class _ScheduleCardState extends State<ScheduleCard> {
                             ),
                           ),
                         ),
+                        if (!session.isPrivate) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: ShuttleTheme.neonYellow.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                              border: Border.all(
+                                color: ShuttleTheme.neonYellow.withValues(alpha: 0.6),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Text(
+                              'PUBLIC',
+                              style: ShuttleTheme.labelCaps.copyWith(
+                                color: ShuttleTheme.neonYellow,
+                                fontSize: 8,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ],
                         if (widget.isAdmin) ...[
                           if (widget.isAdmin && !widget.isStoredOnFirestore && session.firestoreId == null) ...[
                             const SizedBox(height: 6),

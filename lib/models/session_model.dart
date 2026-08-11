@@ -14,6 +14,8 @@ class BadmintonSession {
   final String status;
   final String currency;
   final String? firestoreId;
+  final bool isPrivate;
+  final String? clubId;
 
   BadmintonSession({
     required this.date,
@@ -29,6 +31,8 @@ class BadmintonSession {
     this.status = 'released',
     this.currency = 'SGD',
     this.firestoreId,
+    this.isPrivate = true,
+    this.clubId,
   });
 
   BadmintonSession copyWith({
@@ -45,6 +49,8 @@ class BadmintonSession {
     String? status,
     String? currency,
     String? firestoreId,
+    bool? isPrivate,
+    String? clubId,
   }) {
     final newPlayers = players ?? this.players;
     final activePlayerCount = newPlayers.where((p) => p.isNotEmpty).length;
@@ -68,6 +74,8 @@ class BadmintonSession {
       status: status ?? this.status,
       currency: currency ?? this.currency,
       firestoreId: firestoreId ?? this.firestoreId,
+      isPrivate: isPrivate ?? this.isPrivate,
+      clubId: clubId ?? this.clubId,
     );
   }
 
@@ -125,6 +133,8 @@ class BadmintonSession {
       'status': status,
       'currency': currency,
       'firestoreId': firestoreId,
+      'isPrivate': isPrivate,
+      'clubId': clubId,
     };
   }
 
@@ -145,6 +155,8 @@ class BadmintonSession {
       status: json['status'] as String? ?? 'released',
       currency: json['currency'] as String? ?? 'SGD',
       firestoreId: json['firestoreId'] as String?,
+      isPrivate: json['isPrivate'] as bool? ?? true,
+      clubId: json['clubId'] as String?,
     );
   }
 
