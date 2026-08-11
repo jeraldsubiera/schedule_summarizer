@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'theme.dart';
 import 'views/main_view.dart';
 
@@ -7,21 +8,47 @@ void main() {
   runApp(const ShuttleSummaryApp());
 }
 
-class ShuttleSummaryApp extends StatelessWidget {
-  const ShuttleSummaryApp({Key? key}) : super(key: key);
+class ShuttleSummaryApp extends StatefulWidget {
+  const ShuttleSummaryApp({super.key});
+
+  @override
+  State<ShuttleSummaryApp> createState() => _ShuttleSummaryAppState();
+}
+
+class _ShuttleSummaryAppState extends State<ShuttleSummaryApp> {
+  @override
+  void initState() {
+    super.initState();
+    _loadTheme();
+  }
+
+  Future<void> _loadTheme() async {
+    final prefs = await SharedPreferences.getInstance();
+    final modeStr = prefs.getString('app_theme_mode') ?? 'cyber';
+    ShuttleThemeMode mode = ShuttleThemeMode.cyber;
+    if (modeStr == 'dark') mode = ShuttleThemeMode.dark;
+    if (modeStr == 'plain') mode = ShuttleThemeMode.plain;
+    if (modeStr == 'contrast') mode = ShuttleThemeMode.contrast;
+    ShuttleTheme.currentMode = mode;
+  }
 
   @override
   Widget build(BuildContext context) {
     final shared = Uri.base.queryParameters['shared'] ?? '';
     final invite = Uri.base.queryParameters['invite'] ?? '';
-    return MaterialApp(
-      title: 'Play Play Lah! - Badminton Schedule Summarizer',
-      theme: ShuttleTheme.lightThemeData,
-      debugShowCheckedModeBanner: false,
-      home: ResponsiveFrameSelector(
-        initialSharedText: shared,
-        initialInviteEmail: invite,
-      ),
+    return ValueListenableBuilder<ShuttleThemeMode>(
+      valueListenable: ShuttleTheme.themeNotifier,
+      builder: (context, currentMode, _) {
+        return MaterialApp(
+          title: 'Play Play Lah! - Badminton Schedule Summarizer',
+          theme: ShuttleTheme.lightThemeData,
+          debugShowCheckedModeBanner: false,
+          home: ResponsiveFrameSelector(
+            initialSharedText: shared,
+            initialInviteEmail: invite,
+          ),
+        );
+      },
     );
   }
 }
@@ -30,10 +57,10 @@ class ResponsiveFrameSelector extends StatefulWidget {
   final String initialSharedText;
   final String initialInviteEmail;
   const ResponsiveFrameSelector({
-    Key? key,
+    super.key,
     this.initialSharedText = '',
     this.initialInviteEmail = '',
-  }) : super(key: key);
+  });
 
   @override
   State<ResponsiveFrameSelector> createState() => _ResponsiveFrameSelectorState();
@@ -41,6 +68,48 @@ class ResponsiveFrameSelector extends StatefulWidget {
 
 class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
   bool _forceFullScreen = false;
+
+  BoxDecoration _getContainerDecoration() {
+    switch (ShuttleTheme.currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF06070C), // Obsidian Dark Black
+              Color(0xFF1E112A), // Cyberpunk Deep Purple/Violet
+            ],
+          ),
+        );
+      case ShuttleThemeMode.dark:
+        return const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF0F172A), // Slate 900
+              Color(0xFF1E293B), // Slate 800
+            ],
+          ),
+        );
+      case ShuttleThemeMode.plain:
+        return const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFFF3F4F6), // Grey 100
+              Color(0xFFE5E7EB), // Grey 200
+            ],
+          ),
+        );
+      case ShuttleThemeMode.contrast:
+        return const BoxDecoration(
+          color: Colors.black,
+        );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -54,20 +123,13 @@ class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
       );
     }
 
+    final bool isPlain = ShuttleTheme.currentMode == ShuttleThemeMode.plain;
+
     return Scaffold(
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF06070C), // Obsidian Dark Black
-              Color(0xFF1E112A), // Cyberpunk Deep Purple/Violet
-            ],
-          ),
-        ),
+        decoration: _getContainerDecoration(),
         child: Stack(
           children: [
             // Background shuttlecock glowing icon
@@ -75,7 +137,7 @@ class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
               right: -100,
               bottom: -100,
               child: Opacity(
-                opacity: 0.08,
+                opacity: isPlain ? 0.04 : 0.08,
                 child: Icon(
                   Icons.sports_tennis,
                   size: size.height * 0.8,
@@ -85,22 +147,24 @@ class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
             ),
             
             // Background stars & sparkle overlay mimicking the poster
-            Positioned(
-              left: 120,
-              top: 80,
-              child: Opacity(
-                opacity: 0.15,
-                child: Icon(Icons.star, size: 80, color: ShuttleTheme.neonYellow),
+            if (ShuttleTheme.currentMode == ShuttleThemeMode.cyber) ...[
+              Positioned(
+                left: 120,
+                top: 80,
+                child: Opacity(
+                  opacity: 0.15,
+                  child: Icon(Icons.star, size: 80, color: ShuttleTheme.neonYellow),
+                ),
               ),
-            ),
-            Positioned(
-              right: 220,
-              top: 150,
-              child: Opacity(
-                opacity: 0.1,
-                child: Icon(Icons.flash_on, size: 100, color: ShuttleTheme.neonTeal),
+              Positioned(
+                right: 220,
+                top: 150,
+                child: Opacity(
+                  opacity: 0.1,
+                  child: Icon(Icons.flash_on, size: 100, color: ShuttleTheme.neonTeal),
+                ),
               ),
-            ),
+            ],
             
             // Left-side branding text & controls for presentation
             Positioned(
@@ -116,25 +180,26 @@ class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
-                        color: ShuttleTheme.neonPink.withOpacity(0.15),
+                        color: ShuttleTheme.neonPink.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(ShuttleTheme.radiusFull),
-                        border: Border.all(color: ShuttleTheme.neonPink.withOpacity(0.5)),
+                        border: Border.all(color: ShuttleTheme.neonPink.withValues(alpha: 0.5)),
                         boxShadow: [
-                          BoxShadow(
-                            color: ShuttleTheme.neonPink.withOpacity(0.2),
-                            blurRadius: 8,
-                          )
+                          if (ShuttleTheme.currentMode == ShuttleThemeMode.cyber)
+                            BoxShadow(
+                              color: ShuttleTheme.neonPink.withValues(alpha: 0.2),
+                              blurRadius: 8,
+                            )
                         ],
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.sports_tennis, color: ShuttleTheme.neonTeal, size: 16),
+                          Icon(Icons.sports_tennis, color: ShuttleTheme.neonTeal, size: 16),
                           const SizedBox(width: 6),
                           Text(
                             'SLAY OR SASHAY AWAY',
                             style: ShuttleTheme.labelCaps.copyWith(
-                              color: Colors.white,
+                              color: ShuttleTheme.onBackground,
                               fontSize: 9,
                               fontWeight: FontWeight.w900,
                             ),
@@ -149,20 +214,22 @@ class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
                         fontSize: 48,
                         height: 1.0,
                         fontWeight: FontWeight.w900,
-                        color: Colors.white,
-                        shadows: [
-                          Shadow(
-                            color: ShuttleTheme.neonPink.withOpacity(0.8),
-                            blurRadius: 15,
-                          ),
-                        ],
+                        color: ShuttleTheme.onBackground,
+                        shadows: ShuttleTheme.currentMode == ShuttleThemeMode.cyber
+                            ? [
+                                Shadow(
+                                  color: ShuttleTheme.neonPink.withValues(alpha: 0.8),
+                                  blurRadius: 15,
+                                ),
+                              ]
+                            : null,
                       ),
                     ),
                     const SizedBox(height: 12),
                     Text(
                       'Rally. Serve. Slay. Repeat. A high-octane schedule parser representing absolute court energy. Slay your badminton games.',
                       style: ShuttleTheme.bodyMd.copyWith(
-                        color: Colors.white.withOpacity(0.7),
+                        color: ShuttleTheme.onBackground.withValues(alpha: 0.7),
                         height: 1.4,
                       ),
                     ),
@@ -203,17 +270,18 @@ class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
                 width: 390 + 32, // Phone width + bezel
                 height: 844 + 32, // Phone height + bezel
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0F111E),
+                  color: ShuttleTheme.surface,
                   borderRadius: BorderRadius.circular(40),
                   boxShadow: [
-                    BoxShadow(
-                      color: ShuttleTheme.neonPink.withOpacity(0.2),
-                      blurRadius: 40,
-                      spreadRadius: 2,
-                    ),
+                    if (ShuttleTheme.currentMode == ShuttleThemeMode.cyber)
+                      BoxShadow(
+                        color: ShuttleTheme.neonPink.withValues(alpha: 0.2),
+                        blurRadius: 40,
+                        spreadRadius: 2,
+                      ),
                   ],
                   border: Border.all(
-                    color: ShuttleTheme.neonPink.withOpacity(0.6),
+                    color: ShuttleTheme.neonPink.withValues(alpha: 0.6),
                     width: 2.0,
                   ),
                 ),
@@ -248,20 +316,20 @@ class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: isSelected 
-              ? Colors.white.withOpacity(0.08) 
+              ? ShuttleTheme.onBackground.withValues(alpha: 0.08) 
               : Colors.transparent,
           borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
           border: Border.all(
             color: isSelected 
-                ? ShuttleTheme.neonPink.withOpacity(0.6) 
-                : Colors.white.withOpacity(0.05),
+                ? ShuttleTheme.neonPink.withValues(alpha: 0.6) 
+                : ShuttleTheme.onBackground.withValues(alpha: 0.05),
           ),
         ),
         child: Row(
           children: [
             Icon(
               icon,
-              color: isSelected ? ShuttleTheme.neonTeal : Colors.white.withOpacity(0.6),
+              color: isSelected ? ShuttleTheme.neonTeal : ShuttleTheme.onBackground.withValues(alpha: 0.6),
               size: 24,
             ),
             const SizedBox(width: 12),
@@ -272,7 +340,7 @@ class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
                   Text(
                     title.toUpperCase(),
                     style: ShuttleTheme.bodyMd.copyWith(
-                      color: isSelected ? Colors.white : Colors.white.withOpacity(0.8),
+                      color: isSelected ? ShuttleTheme.onBackground : ShuttleTheme.onBackground.withValues(alpha: 0.8),
                       fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                       letterSpacing: 0.5,
                     ),
@@ -280,7 +348,7 @@ class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
                   Text(
                     subtitle,
                     style: ShuttleTheme.bodySm.copyWith(
-                      color: Colors.white.withOpacity(0.4),
+                      color: ShuttleTheme.onBackground.withValues(alpha: 0.4),
                       fontSize: 11,
                     ),
                   ),

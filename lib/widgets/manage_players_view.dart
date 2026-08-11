@@ -3,13 +3,12 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'dart:async';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
 
 class ManagePlayersView extends StatefulWidget {
   final String firebaseApiKey;
   final VoidCallback onSessionExpired;
-  const ManagePlayersView({Key? key, required this.firebaseApiKey, required this.onSessionExpired}) : super(key: key);
+  const ManagePlayersView({super.key, required this.firebaseApiKey, required this.onSessionExpired});
 
   @override
   State<ManagePlayersView> createState() => _ManagePlayersViewState();
@@ -19,7 +18,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
   List<Map<String, String>> _users = [];
   bool _isLoading = true;
   final _emailController = TextEditingController();
-  String _selectedAddRole = 'Player';
+  final String _selectedAddRole = 'Player';
   String _currentUserEmail = '';
 
   String? _pendingDeleteEmail;
@@ -358,7 +357,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
             // Title header
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.admin_panel_settings,
                   color: ShuttleTheme.neonPink,
                   size: 28,
@@ -382,7 +381,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                 color: ShuttleTheme.surfaceContainerLow,
                 borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
                 border: Border.all(
-                  color: ShuttleTheme.outline.withOpacity(0.1),
+                  color: ShuttleTheme.outline.withValues(alpha: 0.1),
                 ),
               ),
               child: Column(
@@ -402,16 +401,16 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                       Expanded(
                         child: TextField(
                           controller: _emailController,
-                          style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+                          style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
                           decoration: InputDecoration(
                             hintText: 'Enter player email to invite',
                             hintStyle: ShuttleTheme.bodyMd.copyWith(
-                              color: ShuttleTheme.onBackground.withOpacity(0.3),
+                              color: ShuttleTheme.onBackground.withValues(alpha: 0.3),
                             ),
-                            enabledBorder: const UnderlineInputBorder(
+                            enabledBorder: UnderlineInputBorder(
                               borderSide: BorderSide(color: ShuttleTheme.outline),
                             ),
-                            focusedBorder: const UnderlineInputBorder(
+                            focusedBorder: UnderlineInputBorder(
                               borderSide: BorderSide(color: ShuttleTheme.neonYellow),
                             ),
                           ),
@@ -419,13 +418,13 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                       ),
                       const SizedBox(width: 12),
                       IconButton(
-                        icon: const Icon(Icons.mail_outline, color: ShuttleTheme.neonYellow),
+                        icon: Icon(Icons.mail_outline, color: ShuttleTheme.neonYellow),
                         onPressed: () async {
                           try {
                             final email = _emailController.text.trim();
                             if (email.isEmpty || !email.contains('@')) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
+                                SnackBar(
                                   content: Text('Please enter a valid email address.'),
                                   backgroundColor: ShuttleTheme.neonPink,
                                 ),
@@ -457,7 +456,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                                 _emailController.clear();
                               } else {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
+                                  SnackBar(
                                     content: Text('Failed to send invitation email.'),
                                     backgroundColor: ShuttleTheme.neonPink,
                                   ),
@@ -512,7 +511,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                     color: ShuttleTheme.surfaceContainerLow,
                     borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
                     border: Border.all(
-                      color: ShuttleTheme.neonYellow.withOpacity(0.3),
+                      color: ShuttleTheme.neonYellow.withValues(alpha: 0.3),
                       width: 1.0,
                     ),
                   ),
@@ -521,9 +520,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                       Expanded(
                         child: Text(
                           displayName,
-                          style: ShuttleTheme.bodyMd.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
+                          style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -548,7 +545,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                               _isLoading = false;
                             });
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
+                              SnackBar(
                                 content: Text('Failed to approve admission.'),
                                 backgroundColor: ShuttleTheme.neonPink,
                               ),
@@ -557,7 +554,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                         },
                         style: TextButton.styleFrom(
                           foregroundColor: ShuttleTheme.neonTeal,
-                          side: const BorderSide(color: ShuttleTheme.neonTeal, width: 1.0),
+                          side: BorderSide(color: ShuttleTheme.neonTeal, width: 1.0),
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         ),
                         child: const Text('APPROVE'),
@@ -582,7 +579,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                               _isLoading = false;
                             });
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
+                              SnackBar(
                                 content: Text('Failed to reject admission.'),
                                 backgroundColor: ShuttleTheme.neonPink,
                               ),
@@ -591,7 +588,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                         },
                         style: TextButton.styleFrom(
                           foregroundColor: ShuttleTheme.neonPink,
-                          side: const BorderSide(color: ShuttleTheme.neonPink, width: 1.0),
+                          side: BorderSide(color: ShuttleTheme.neonPink, width: 1.0),
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         ),
                         child: const Text('REJECT'),
@@ -599,7 +596,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                     ],
                   ),
                 );
-              }).toList(),
+              }),
               const SizedBox(height: 24),
             ],
 
@@ -615,7 +612,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
             const SizedBox(height: 12),
 
             if (_isLoading)
-              const Center(
+              Center(
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: 40.0),
                   child: CircularProgressIndicator(color: ShuttleTheme.neonPink),
@@ -628,7 +625,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                   child: Text(
                     'No registered players found.',
                     style: ShuttleTheme.bodyMd.copyWith(
-                      color: ShuttleTheme.onBackground.withOpacity(0.5),
+                      color: ShuttleTheme.onBackground.withValues(alpha: 0.5),
                     ),
                   ),
                 ),
@@ -649,7 +646,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                     color: ShuttleTheme.surfaceContainerLow,
                     borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
                     border: Border.all(
-                      color: ShuttleTheme.outline.withOpacity(0.1),
+                      color: ShuttleTheme.outline.withValues(alpha: 0.1),
                       width: 1.0,
                     ),
                   ),
@@ -658,9 +655,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                       Expanded(
                         child: Text(
                           displayName,
-                          style: ShuttleTheme.bodyMd.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
+                          style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -670,7 +665,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: ShuttleTheme.neonYellow.withOpacity(0.15),
+                            color: ShuttleTheme.neonYellow.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
                             border: Border.all(color: ShuttleTheme.neonYellow, width: 1.0),
                           ),
@@ -703,7 +698,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                                 _isLoading = false;
                               });
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
+                                SnackBar(
                                   content: Text('Failed to approve admission.'),
                                   backgroundColor: ShuttleTheme.neonPink,
                                 ),
@@ -712,7 +707,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                           },
                           style: TextButton.styleFrom(
                             foregroundColor: ShuttleTheme.neonTeal,
-                            side: const BorderSide(color: ShuttleTheme.neonTeal, width: 1.0),
+                            side: BorderSide(color: ShuttleTheme.neonTeal, width: 1.0),
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           ),
                           child: const Text('APPROVE'),
@@ -723,7 +718,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                         value: role,
                         dropdownColor: ShuttleTheme.surfaceContainerLow,
                         underline: Container(),
-                        style: ShuttleTheme.bodyMd.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                        style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold),
                         items: <String>['Admin', 'Member', 'Player']
                             .map<DropdownMenuItem<String>>((String value) {
                           return DropdownMenuItem<String>(
@@ -759,7 +754,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                                 _isLoading = false;
                               });
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
+                                SnackBar(
                                   content: Text('Failed to update role.'),
                                   backgroundColor: ShuttleTheme.neonPink,
                                 ),
@@ -770,13 +765,13 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                       ),
                       const SizedBox(width: 8),
                       IconButton(
-                        icon: const Icon(Icons.delete_outline, color: ShuttleTheme.secondary),
+                        icon: Icon(Icons.delete_outline, color: ShuttleTheme.secondary),
                         onPressed: () => _startDeleteCountdown(user),
                       ),
                     ],
                   ),
                 );
-              }).toList(),
+              }),
 
             const SizedBox(height: 24),
             // Unadmitted Players Section
@@ -791,7 +786,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
             const SizedBox(height: 12),
 
             if (_isLoading)
-              const Center(
+              Center(
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: 40.0),
                   child: CircularProgressIndicator(color: ShuttleTheme.neonPink),
@@ -804,7 +799,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                   child: Text(
                     'No unadmitted players found.',
                     style: ShuttleTheme.bodyMd.copyWith(
-                      color: ShuttleTheme.onBackground.withOpacity(0.5),
+                      color: ShuttleTheme.onBackground.withValues(alpha: 0.5),
                     ),
                   ),
                 ),
@@ -825,7 +820,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                     color: ShuttleTheme.surfaceContainerLow,
                     borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
                     border: Border.all(
-                      color: ShuttleTheme.outline.withOpacity(0.1),
+                      color: ShuttleTheme.outline.withValues(alpha: 0.1),
                       width: 1.0,
                     ),
                   ),
@@ -834,9 +829,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                       Expanded(
                         child: Text(
                           displayName,
-                          style: ShuttleTheme.bodyMd.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
+                          style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -846,7 +839,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                         value: role,
                         dropdownColor: ShuttleTheme.surfaceContainerLow,
                         underline: Container(),
-                        style: ShuttleTheme.bodyMd.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                        style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold),
                         items: <String>['Admin', 'Member', 'Player']
                             .map<DropdownMenuItem<String>>((String value) {
                           return DropdownMenuItem<String>(
@@ -882,7 +875,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                                 _isLoading = false;
                               });
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
+                                SnackBar(
                                   content: Text('Failed to update role.'),
                                   backgroundColor: ShuttleTheme.neonPink,
                                 ),
@@ -893,13 +886,13 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                       ),
                       const SizedBox(width: 8),
                       IconButton(
-                        icon: const Icon(Icons.delete_outline, color: ShuttleTheme.secondary),
+                        icon: Icon(Icons.delete_outline, color: ShuttleTheme.secondary),
                         onPressed: () => _startDeleteCountdown(user),
                       ),
                     ],
                   ),
                 );
-              }).toList(),
+              }),
           ],
         ),
         if (_pendingDeleteEmail != null)
@@ -918,7 +911,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: ShuttleTheme.neonPink.withOpacity(0.3),
+                    color: ShuttleTheme.neonPink.withValues(alpha: 0.3),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   )
@@ -926,7 +919,7 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.delete, color: ShuttleTheme.neonPink, size: 20),
+                  Icon(Icons.delete, color: ShuttleTheme.neonPink, size: 20),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -935,16 +928,14 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
                       children: [
                         Text(
                           'Removed $_pendingDeleteEmail',
-                          style: ShuttleTheme.bodyMd.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
+                          style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           'Deleting document in ${_deleteCountdown}s...',
                           style: ShuttleTheme.bodySm.copyWith(
-                            color: ShuttleTheme.onBackground.withOpacity(0.6),
+                            color: ShuttleTheme.onBackground.withValues(alpha: 0.6),
                           ),
                         ),
                       ],

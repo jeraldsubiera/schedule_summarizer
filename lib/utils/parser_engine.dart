@@ -73,7 +73,7 @@ class ParserEngine {
       final trimmed = line.trim();
       if (trimmed.isEmpty) {
         if (currentBlock.isNotEmpty) {
-          currentBlock += '\n' + line;
+          currentBlock += '\n$line';
         }
         continue;
       }
@@ -93,7 +93,7 @@ class ParserEngine {
         if (currentBlock.isEmpty) {
           currentBlock = line;
         } else {
-          currentBlock += '\n' + line;
+          currentBlock += '\n$line';
         }
       }
     }

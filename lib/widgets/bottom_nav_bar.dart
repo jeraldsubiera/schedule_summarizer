@@ -7,11 +7,11 @@ class BottomNavBar extends StatelessWidget {
   final bool isAdmin;
 
   const BottomNavBar({
-    Key? key,
+    super.key,
     required this.currentIndex,
     required this.onTap,
     this.isAdmin = false,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +19,7 @@ class BottomNavBar extends StatelessWidget {
       decoration: BoxDecoration(
         color: ShuttleTheme.surfaceContainerLowest,
         border: Border(
-          top: BorderSide(color: ShuttleTheme.neonPink.withOpacity(0.2), width: 1.2),
+          top: BorderSide(color: ShuttleTheme.neonPink.withValues(alpha: 0.2), width: 1.2),
         ),
       ),
       padding: const EdgeInsets.symmetric(vertical: 12.0),
@@ -85,7 +85,7 @@ class BottomNavBar extends StatelessWidget {
           borderRadius: BorderRadius.circular(ShuttleTheme.radiusFull),
           boxShadow: isActive ? [
             BoxShadow(
-              color: ShuttleTheme.neonPink.withOpacity(0.3),
+              color: ShuttleTheme.neonPink.withValues(alpha: 0.3),
               blurRadius: 8,
               offset: const Offset(0, 2),
             )

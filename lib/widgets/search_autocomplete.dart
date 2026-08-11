@@ -7,11 +7,11 @@ class SearchAutocomplete extends StatefulWidget {
   final String initialValue;
 
   const SearchAutocomplete({
-    Key? key,
+    super.key,
     required this.allPlayers,
     required this.onSearch,
     this.initialValue = '',
-  }) : super(key: key);
+  });
 
   @override
   State<SearchAutocomplete> createState() => _SearchAutocompleteState();
@@ -94,7 +94,7 @@ class _SearchAutocompleteState extends State<SearchAutocomplete> {
       decoration: BoxDecoration(
         color: ShuttleTheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-        border: Border.all(color: ShuttleTheme.neonTeal.withOpacity(0.2), width: 1.2),
+        border: Border.all(color: ShuttleTheme.neonTeal.withValues(alpha: 0.2), width: 1.2),
       ),
       padding: const EdgeInsets.all(ShuttleTheme.md),
       child: Column(
@@ -111,13 +111,13 @@ class _SearchAutocompleteState extends State<SearchAutocomplete> {
                     border: Border.all(
                       color: _focusNode.hasFocus
                           ? ShuttleTheme.neonTeal
-                          : ShuttleTheme.neonTeal.withOpacity(0.3),
+                          : ShuttleTheme.neonTeal.withValues(alpha: 0.3),
                       width: _focusNode.hasFocus ? 1.5 : 1.0,
                     ),
                   ),
                   child: Row(
                     children: [
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(horizontal: 10.0),
                         child: Icon(
                           Icons.search,
@@ -136,7 +136,7 @@ class _SearchAutocompleteState extends State<SearchAutocomplete> {
                           style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
                           decoration: InputDecoration(
                             hintText: 'Search Player',
-                            hintStyle: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onSurfaceVariant.withOpacity(0.5)),
+                            hintStyle: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onSurfaceVariant.withValues(alpha: 0.5)),
                             border: InputBorder.none,
                             isDense: true,
                             contentPadding: const EdgeInsets.only(right: 12.0),
@@ -145,7 +145,7 @@ class _SearchAutocompleteState extends State<SearchAutocomplete> {
                       ),
                       if (_searchController.text.isNotEmpty)
                         IconButton(
-                          icon: const Icon(Icons.clear, size: 16, color: ShuttleTheme.neonPink),
+                          icon: Icon(Icons.clear, size: 16, color: ShuttleTheme.neonPink),
                           onPressed: () {
                             _searchController.clear();
                             widget.onSearch('');
@@ -164,11 +164,11 @@ class _SearchAutocompleteState extends State<SearchAutocomplete> {
               elevation: 4.0,
               borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
               color: ShuttleTheme.surfaceContainerLow,
-              shadowColor: Colors.black.withOpacity(0.3),
+              shadowColor: Colors.black.withValues(alpha: 0.3),
               child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-                  border: Border.all(color: ShuttleTheme.neonTeal.withOpacity(0.3), width: 1.0),
+                  border: Border.all(color: ShuttleTheme.neonTeal.withValues(alpha: 0.3), width: 1.0),
                 ),
                 constraints: const BoxConstraints(maxHeight: 180),
                 clipBehavior: Clip.antiAlias,
@@ -188,7 +188,7 @@ class _SearchAutocompleteState extends State<SearchAutocomplete> {
                           horizontal: ShuttleTheme.md,
                           vertical: 10,
                         ),
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           border: Border(
                             bottom: BorderSide(color: ShuttleTheme.background, width: 1.0),
                           ),
@@ -207,9 +207,9 @@ class _SearchAutocompleteState extends State<SearchAutocomplete> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: ShuttleTheme.neonPink.withOpacity(0.2),
+                                  color: ShuttleTheme.neonPink.withValues(alpha: 0.2),
                                   borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                                  border: Border.all(color: ShuttleTheme.neonPink.withOpacity(0.5)),
+                                  border: Border.all(color: ShuttleTheme.neonPink.withValues(alpha: 0.5)),
                                 ),
                                 child: Text(
                                   'MATCH',

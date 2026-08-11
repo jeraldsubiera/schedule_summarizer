@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../main.dart';
 import 'dart:async';
 import 'dart:convert';
 import '../utils/sharing.dart';
@@ -20,10 +21,10 @@ class MainView extends StatefulWidget {
   final String initialSharedText;
   final String initialInviteEmail;
   const MainView({
-    Key? key,
+    super.key,
     this.initialSharedText = '',
     this.initialInviteEmail = '',
-  }) : super(key: key);
+  });
 
   @override
   State<MainView> createState() => _MainViewState();
@@ -113,9 +114,7 @@ class _MainViewState extends State<MainView> {
               Expanded(
                 child: Text(
                   'Please get the latest schedule from the WhatsApp group!',
-                  style: ShuttleTheme.bodyMd.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
+                  style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
@@ -542,7 +541,7 @@ class _MainViewState extends State<MainView> {
         _userWhatsapp = '';
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Your account has been deleted by an administrator. You have been logged out.'),
           backgroundColor: ShuttleTheme.neonPink,
           duration: Duration(seconds: 5),
@@ -586,7 +585,7 @@ class _MainViewState extends State<MainView> {
             const SizedBox(width: 8),
             Text(
               'SLAY! Schedule parsed successfully.',
-              style: ShuttleTheme.bodyMd.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+              style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold),
             ),
           ],
         ),
@@ -632,7 +631,7 @@ class _MainViewState extends State<MainView> {
               const SizedBox(width: 8),
               Text(
                 'Schedule cleared.',
-                style: ShuttleTheme.bodyMd.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold),
               ),
             ],
           ),
@@ -688,6 +687,13 @@ class _MainViewState extends State<MainView> {
       }).toList();
     }
 
+    // Sort ASC by date and time
+    filtered.sort((a, b) {
+      final dtA = _getSessionDateTime(a);
+      final dtB = _getSessionDateTime(b);
+      return dtA.compareTo(dtB);
+    });
+
     return filtered;
   }
 
@@ -697,7 +703,7 @@ class _MainViewState extends State<MainView> {
 
     if (_isSessionCompleted(session)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Completed schedules cannot be released.'),
           backgroundColor: ShuttleTheme.neonPink,
         ),
@@ -720,11 +726,128 @@ class _MainViewState extends State<MainView> {
     await _savePreferences();
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Text('Schedule released successfully! It is now visible to all members.'),
         backgroundColor: ShuttleTheme.neonTeal,
       ),
     );
+  }
+
+  void _addSessionToFirestore(BadmintonSession session) async {
+    final sessionValid = await _validateSessionAndPermissions();
+    if (!sessionValid) return;
+
+    final bool isDuplicate = _sessions.any((s) =>
+        s.firestoreId != null &&
+        s.date.trim().toLowerCase() == session.date.trim().toLowerCase() &&
+        s.location.trim().toLowerCase() == session.location.trim().toLowerCase() &&
+        s.time.trim().toLowerCase() == session.time.trim().toLowerCase());
+
+    if (isDuplicate) {
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            backgroundColor: ShuttleTheme.surfaceContainerLowest,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+              side: BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+            ),
+            title: Text(
+              'DUPLICATE SCHEDULE',
+              style: TextStyle(color: ShuttleTheme.neonPink, fontWeight: FontWeight.bold),
+            ),
+            content: Text(
+              'A schedule with the same Date, Venue, and Time already exists in Firestore. Duplicates are not allowed.',
+              style: TextStyle(color: ShuttleTheme.onBackground),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text('OK', style: TextStyle(color: ShuttleTheme.neonTeal)),
+              ),
+            ],
+          ),
+        );
+      }
+      return;
+    }
+
+    final docId = await _saveScheduleToFirestore(session);
+    if (docId == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to save schedule to Firestore. Check connection.'),
+            backgroundColor: ShuttleTheme.neonPink,
+          ),
+        );
+      }
+      return;
+    }
+
+    setState(() {
+      final idx = _sessions.indexOf(session);
+      if (idx != -1) {
+        _sessions[idx] = session.copyWith(firestoreId: docId);
+      }
+    });
+
+    await _savePreferences();
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Schedule successfully added to Firestore!'),
+          backgroundColor: ShuttleTheme.neonTeal,
+        ),
+      );
+    }
+  }
+
+  void _toggleSessionStatus(BadmintonSession session) async {
+    final sessionValid = await _validateSessionAndPermissions();
+    if (!sessionValid) return;
+
+    final newStatus = session.status == 'draft' ? 'released' : 'draft';
+    final updatedSession = session.copyWith(status: newStatus);
+
+    if (session.firestoreId != null) {
+      final success = await _updateScheduleInFirestore(updatedSession);
+      if (!success) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Failed to update status on Firestore.'),
+              backgroundColor: ShuttleTheme.neonPink,
+            ),
+          );
+        }
+        return;
+      }
+    }
+
+    setState(() {
+      final idx = _sessions.indexOf(session);
+      if (idx != -1) {
+        _sessions[idx] = updatedSession;
+      }
+    });
+    await _savePreferences();
+
+    final firestoreSchedules = await _fetchSchedulesFromFirestore();
+    if (mounted) {
+      setState(() {
+        final localPasted = _sessions.where((s) => s.firestoreId == null).toList();
+        _sessions = [...localPasted, ...firestoreSchedules];
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Status toggled to ${newStatus.toUpperCase()}!'),
+          backgroundColor: ShuttleTheme.neonTeal,
+        ),
+      );
+    }
   }
 
   Future<BadmintonSession?> _syncSingleScheduleFromFirestore(BadmintonSession session) async {
@@ -768,7 +891,7 @@ class _MainViewState extends State<MainView> {
     if (_isSessionCompleted(latestSession)) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('Completed schedules cannot be modified.'),
             backgroundColor: ShuttleTheme.neonPink,
           ),
@@ -787,9 +910,9 @@ class _MainViewState extends State<MainView> {
             backgroundColor: ShuttleTheme.surfaceContainerLowest,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-              side: const BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+              side: BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
             ),
-            title: const Text(
+            title: Text(
               'DUPLICATE PLAYER',
               style: TextStyle(color: ShuttleTheme.neonPink, fontWeight: FontWeight.bold),
             ),
@@ -797,7 +920,7 @@ class _MainViewState extends State<MainView> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('OK', style: TextStyle(color: ShuttleTheme.neonTeal)),
+                child: Text('OK', style: TextStyle(color: ShuttleTheme.neonTeal)),
               ),
             ],
           ),
@@ -846,7 +969,7 @@ class _MainViewState extends State<MainView> {
     if (_isSessionCompleted(latestSession)) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('Completed schedules cannot be modified.'),
             backgroundColor: ShuttleTheme.neonPink,
           ),
@@ -865,9 +988,9 @@ class _MainViewState extends State<MainView> {
             backgroundColor: ShuttleTheme.surfaceContainerLowest,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-              side: const BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+              side: BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
             ),
-            title: const Text(
+            title: Text(
               'DUPLICATE PLAYER',
               style: TextStyle(color: ShuttleTheme.neonPink, fontWeight: FontWeight.bold),
             ),
@@ -875,7 +998,7 @@ class _MainViewState extends State<MainView> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('OK', style: TextStyle(color: ShuttleTheme.neonTeal)),
+                child: Text('OK', style: TextStyle(color: ShuttleTheme.neonTeal)),
               ),
             ],
           ),
@@ -903,7 +1026,7 @@ class _MainViewState extends State<MainView> {
               backgroundColor: ShuttleTheme.surfaceContainerLowest,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-                side: const BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+                side: BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
               ),
               title: Text(
                 'ROSTER FULL',
@@ -916,7 +1039,7 @@ class _MainViewState extends State<MainView> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: Text('CANCEL', style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.6))),
+                  child: Text('CANCEL', style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.6))),
                 ),
                 ElevatedButton(
                   onPressed: () {
@@ -978,7 +1101,7 @@ class _MainViewState extends State<MainView> {
     if (_isSessionCompleted(latestSession)) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('Completed schedules cannot be modified.'),
             backgroundColor: ShuttleTheme.neonPink,
           ),
@@ -1000,20 +1123,20 @@ class _MainViewState extends State<MainView> {
               backgroundColor: ShuttleTheme.surfaceContainerLowest,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-                side: const BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+                side: BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
               ),
-              title: const Text(
+              title: Text(
                 'ROSTER UPDATE',
                 style: TextStyle(color: ShuttleTheme.neonPink, fontWeight: FontWeight.bold),
               ),
               content: Text(
                 'The player "$playerName" has already been removed from this session by another user.',
-                style: const TextStyle(color: Colors.white),
+                style: TextStyle(color: ShuttleTheme.onBackground),
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('OK', style: TextStyle(color: ShuttleTheme.neonTeal)),
+                  child: Text('OK', style: TextStyle(color: ShuttleTheme.neonTeal)),
                 ),
               ],
             );
@@ -1096,6 +1219,9 @@ class _MainViewState extends State<MainView> {
 
   @override
   Widget build(BuildContext context) {
+    final double screenWidth = MediaQuery.sizeOf(context).width;
+    final bool isDesktop = screenWidth > 800;
+
     return Scaffold(
       backgroundColor: ShuttleTheme.background,
       appBar: PreferredSize(
@@ -1104,7 +1230,7 @@ class _MainViewState extends State<MainView> {
           decoration: BoxDecoration(
             color: ShuttleTheme.surfaceContainerLowest,
             border: Border(
-              bottom: BorderSide(color: ShuttleTheme.neonPink.withOpacity(0.2), width: 1.2),
+              bottom: BorderSide(color: ShuttleTheme.neonPink.withValues(alpha: 0.2), width: 1.2),
             ),
           ),
           padding: const EdgeInsets.symmetric(horizontal: ShuttleTheme.marginMobile),
@@ -1116,7 +1242,7 @@ class _MainViewState extends State<MainView> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.sports_tennis,
                       color: ShuttleTheme.neonPink,
                       size: 26,
@@ -1132,6 +1258,11 @@ class _MainViewState extends State<MainView> {
                     ),
                   ],
                 ),
+                if (isDesktop)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: _buildDesktopTabs(),
+                  ),
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1139,9 +1270,9 @@ class _MainViewState extends State<MainView> {
                       icon: Stack(
                         clipBehavior: Clip.none,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.article_outlined,
-                            color: Colors.white,
+                            color: ShuttleTheme.onBackground,
                             size: 24,
                           ),
                           if (!_changeLogsSeen)
@@ -1151,7 +1282,7 @@ class _MainViewState extends State<MainView> {
                               child: Container(
                                 width: 8,
                                 height: 8,
-                                decoration: const BoxDecoration(
+                                decoration: BoxDecoration(
                                   color: ShuttleTheme.neonYellow,
                                   shape: BoxShape.circle,
                                 ),
@@ -1174,9 +1305,9 @@ class _MainViewState extends State<MainView> {
                       icon: Stack(
                         clipBehavior: Clip.none,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.notifications_outlined,
-                            color: Colors.white,
+                            color: ShuttleTheme.onBackground,
                             size: 24,
                           ),
                           if (_isLoggedIn && _hasUnreadNotifications)
@@ -1186,7 +1317,7 @@ class _MainViewState extends State<MainView> {
                               child: Container(
                                 width: 8,
                                 height: 8,
-                                decoration: const BoxDecoration(
+                                decoration: BoxDecoration(
                                   color: ShuttleTheme.neonPink,
                                   shape: BoxShape.circle,
                                 ),
@@ -1217,7 +1348,7 @@ class _MainViewState extends State<MainView> {
                                 ),
                               ),
                             )
-                          : const Icon(
+                          : Icon(
                               Icons.account_circle_outlined,
                               color: ShuttleTheme.neonTeal,
                               size: 26,
@@ -1230,17 +1361,100 @@ class _MainViewState extends State<MainView> {
           ),
         ),
       ),
-      body: _buildBody(),
-      bottomNavigationBar: BottomNavBar(
-        currentIndex: _currentTab,
-        isAdmin: _userRole == 'Admin',
-        onTap: (index) {
-          setState(() {
-            _currentTab = index;
-          });
-        },
-      ),
+      body: isDesktop
+          ? Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 800),
+                child: _buildBody(),
+              ),
+            )
+          : _buildBody(),
+      bottomNavigationBar: isDesktop
+          ? null
+          : BottomNavBar(
+              currentIndex: _currentTab,
+              isAdmin: _userRole == 'Admin',
+              onTap: (index) {
+                setState(() {
+                  _currentTab = index;
+                });
+              },
+            ),
     );
+  }
+
+  List<Widget> _buildDesktopTabs() {
+    final bool isAdmin = _userRole == 'Admin';
+    final List<Map<String, dynamic>> tabs = [
+      {
+        'index': 0,
+        'label': 'Schedule',
+        'icon': Icons.calendar_today_outlined,
+      },
+      if (isAdmin) ...[
+        {
+          'index': 1,
+          'label': 'Create Schedule',
+          'icon': Icons.add_box_outlined,
+        },
+        {
+          'index': 2,
+          'label': 'Manage Players',
+          'icon': Icons.admin_panel_settings_outlined,
+        },
+      ] else ...[
+        {
+          'index': 1,
+          'label': 'Info',
+          'icon': Icons.help_outline_outlined,
+        },
+      ],
+    ];
+
+    return tabs.map((tab) {
+      final int idx = tab['index'] as int;
+      final String label = tab['label'] as String;
+      final IconData icon = tab['icon'] as IconData;
+      final bool isActive = _currentTab == idx;
+
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4.0),
+        child: InkWell(
+          onTap: () {
+            setState(() {
+              _currentTab = idx;
+            });
+          },
+          borderRadius: BorderRadius.circular(ShuttleTheme.radiusFull),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+            decoration: BoxDecoration(
+              color: isActive ? ShuttleTheme.neonPink : Colors.transparent,
+              borderRadius: BorderRadius.circular(ShuttleTheme.radiusFull),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  color: isActive ? Colors.white : ShuttleTheme.secondary,
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: ShuttleTheme.bodyMd.copyWith(
+                    color: isActive ? Colors.white : ShuttleTheme.secondary,
+                    fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }).toList();
   }
 
   bool get _hasWriteAccess => _isLoggedIn && (_userRole == 'Admin' || _userRole == 'Member');
@@ -1291,7 +1505,7 @@ class _MainViewState extends State<MainView> {
               decoration: BoxDecoration(
                 color: ShuttleTheme.surfaceContainerLowest,
                 borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-                border: Border.all(color: ShuttleTheme.neonTeal.withOpacity(0.2), width: 1.2),
+                border: Border.all(color: ShuttleTheme.neonTeal.withValues(alpha: 0.2), width: 1.2),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1299,15 +1513,15 @@ class _MainViewState extends State<MainView> {
                   TextField(
                     controller: _createDateController,
                     readOnly: true,
-                    style: const TextStyle(color: Colors.white),
+                    style: TextStyle(color: ShuttleTheme.onBackground),
                     decoration: InputDecoration(
                       labelText: 'Date (tap to select)',
-                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
-                      suffixIcon: const Icon(Icons.calendar_today, color: ShuttleTheme.neonPink),
+                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
+                      suffixIcon: Icon(Icons.calendar_today, color: ShuttleTheme.neonPink),
                       enabledBorder: OutlineInputBorder(
-                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                       ),
-                      focusedBorder: const OutlineInputBorder(
+                      focusedBorder: OutlineInputBorder(
                         borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                       ),
                     ),
@@ -1320,7 +1534,7 @@ class _MainViewState extends State<MainView> {
                         builder: (context, child) {
                           return Theme(
                             data: Theme.of(context).copyWith(
-                              colorScheme: const ColorScheme.dark(
+                              colorScheme: ColorScheme.dark(
                                 primary: ShuttleTheme.neonTeal,
                                 onPrimary: Colors.black,
                                 surface: ShuttleTheme.surfaceContainerLowest,
@@ -1348,14 +1562,14 @@ class _MainViewState extends State<MainView> {
                   const SizedBox(height: 16),
                   TextField(
                     controller: _createTimeController,
-                    style: const TextStyle(color: Colors.white),
+                    style: TextStyle(color: ShuttleTheme.onBackground),
                     decoration: InputDecoration(
                       labelText: 'Time (e.g. 2pm - 5pm)',
-                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                       enabledBorder: OutlineInputBorder(
-                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                       ),
-                      focusedBorder: const OutlineInputBorder(
+                      focusedBorder: OutlineInputBorder(
                         borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                       ),
                     ),
@@ -1363,14 +1577,14 @@ class _MainViewState extends State<MainView> {
                   const SizedBox(height: 16),
                   TextField(
                     controller: _createLocationController,
-                    style: const TextStyle(color: Colors.white),
+                    style: TextStyle(color: ShuttleTheme.onBackground),
                     decoration: InputDecoration(
                       labelText: 'Location (e.g. Pek Kio CC)',
-                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                       enabledBorder: OutlineInputBorder(
-                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                       ),
-                      focusedBorder: const OutlineInputBorder(
+                      focusedBorder: OutlineInputBorder(
                         borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                       ),
                     ),
@@ -1378,14 +1592,14 @@ class _MainViewState extends State<MainView> {
                   const SizedBox(height: 16),
                   TextField(
                     controller: _createCourtController,
-                    style: const TextStyle(color: Colors.white),
+                    style: TextStyle(color: ShuttleTheme.onBackground),
                     decoration: InputDecoration(
                       labelText: 'Court (e.g. Court 3)',
-                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                       enabledBorder: OutlineInputBorder(
-                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                       ),
-                      focusedBorder: const OutlineInputBorder(
+                      focusedBorder: OutlineInputBorder(
                         borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                       ),
                     ),
@@ -1395,16 +1609,16 @@ class _MainViewState extends State<MainView> {
                       SizedBox(
                         width: 100,
                         child: DropdownButtonFormField<String>(
-                          value: _createSelectedCurrency,
+                          initialValue: _createSelectedCurrency,
                           dropdownColor: ShuttleTheme.surfaceContainerLowest,
-                          style: const TextStyle(color: Colors.white),
+                          style: TextStyle(color: ShuttleTheme.onBackground),
                           decoration: InputDecoration(
                             labelText: 'Currency',
-                            labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                            labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                             enabledBorder: OutlineInputBorder(
-                              borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                              borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                             ),
-                            focusedBorder: const OutlineInputBorder(
+                            focusedBorder: OutlineInputBorder(
                               borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                             ),
                           ),
@@ -1427,14 +1641,14 @@ class _MainViewState extends State<MainView> {
                         child: TextField(
                           controller: _createPriceController,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          style: const TextStyle(color: Colors.white),
+                          style: TextStyle(color: ShuttleTheme.onBackground),
                           decoration: InputDecoration(
                             labelText: 'Price (e.g. 15.00)',
-                            labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                            labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                             enabledBorder: OutlineInputBorder(
-                              borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                              borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                             ),
-                            focusedBorder: const OutlineInputBorder(
+                            focusedBorder: OutlineInputBorder(
                               borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                             ),
                           ),
@@ -1446,30 +1660,30 @@ class _MainViewState extends State<MainView> {
                   TextField(
                     controller: _createMaxPlayersController,
                     keyboardType: TextInputType.number,
-                    style: const TextStyle(color: Colors.white),
+                    style: TextStyle(color: ShuttleTheme.onBackground),
                     decoration: InputDecoration(
                       labelText: 'Max Players (e.g. 4)',
-                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                       enabledBorder: OutlineInputBorder(
-                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                       ),
-                      focusedBorder: const OutlineInputBorder(
+                      focusedBorder: OutlineInputBorder(
                         borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                       ),
                     ),
                   ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
-                    value: _createSelectedStatus,
+                    initialValue: _createSelectedStatus,
                     dropdownColor: ShuttleTheme.surfaceContainerLowest,
-                    style: const TextStyle(color: Colors.white),
+                    style: TextStyle(color: ShuttleTheme.onBackground),
                     decoration: InputDecoration(
                       labelText: 'Status',
-                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                      labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                       enabledBorder: OutlineInputBorder(
-                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                        borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                       ),
-                      focusedBorder: const OutlineInputBorder(
+                      focusedBorder: OutlineInputBorder(
                         borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                       ),
                     ),
@@ -1499,7 +1713,7 @@ class _MainViewState extends State<MainView> {
 
                         if (date.isEmpty) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
+                            SnackBar(
                               content: Text('Date cannot be empty.'),
                               backgroundColor: ShuttleTheme.neonPink,
                             ),
@@ -1535,7 +1749,7 @@ class _MainViewState extends State<MainView> {
                         if (docId == null) {
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
+                              SnackBar(
                                 content: Text('Failed to save schedule to Firestore. Check connection.'),
                                 backgroundColor: ShuttleTheme.neonPink,
                               ),
@@ -1572,7 +1786,7 @@ class _MainViewState extends State<MainView> {
                         await _savePreferences();
 
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
+                          SnackBar(
                             content: Text('New schedule created successfully!'),
                             backgroundColor: ShuttleTheme.neonTeal,
                           ),
@@ -1608,6 +1822,43 @@ class _MainViewState extends State<MainView> {
     final filtered = _getFilteredSessions();
     final grouped = _groupSessionsByMonth(filtered);
     final allPlayers = _getDistinctPlayers();
+    final bool isDesktop = MediaQuery.sizeOf(context).width > 800;
+
+    Widget buildCard(BadmintonSession session) {
+      final isCompleted = _isSessionCompleted(session);
+      final bool isStoredOnFirestore = session.firestoreId != null || _sessions.any((s) =>
+          s.firestoreId != null &&
+          s.date.trim().toLowerCase() == session.date.trim().toLowerCase() &&
+          s.location.trim().toLowerCase() == session.location.trim().toLowerCase() &&
+          s.time.trim().toLowerCase() == session.time.trim().toLowerCase());
+
+      return ScheduleCard(
+        session: session,
+        searchQuery: _searchQuery,
+        isLoggedIn: _hasWriteAccess && !isCompleted,
+        isAdmin: (_userRole == 'Admin') && !isCompleted,
+        playerWhatsappMap: _playerWhatsappMap,
+        sentReminderKeys: _sentReminderKeys,
+        onWhatsAppReminderPressed: (nick, num, sess) => _sendWhatsAppReminder(nick, num, sess),
+        onReleasePressed: _releaseSession,
+        onEditPressed: _showEditScheduleDialog,
+        isStoredOnFirestore: isStoredOnFirestore,
+        onAddSchedulePressed: () => _addSessionToFirestore(session),
+        onToggleStatusPressed: () => _toggleSessionStatus(session),
+        onAddPendingPlayer: (playerName) {
+          if (isCompleted) return;
+          _addPendingPlayerToSession(session, playerName);
+        },
+        onRemovePlayer: (playerName, isPending) {
+          if (isCompleted) return;
+          _removePlayerFromSession(session, playerName, isPending);
+        },
+        onAddRegularPlayer: (index, playerName) {
+          if (isCompleted) return;
+          _addRegularPlayerToSession(session, index, playerName);
+        },
+      );
+    }
 
     final sessionsToUse = (_userRole == 'Admin' || _userRole == 'Member')
         ? _sessions
@@ -1701,12 +1952,12 @@ class _MainViewState extends State<MainView> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: ShuttleTheme.neonPink.withOpacity(0.15),
+              color: ShuttleTheme.neonPink.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
               border: Border.all(color: ShuttleTheme.neonPink, width: 1.0),
               boxShadow: [
                 BoxShadow(
-                  color: ShuttleTheme.neonPink.withOpacity(0.05),
+                  color: ShuttleTheme.neonPink.withValues(alpha: 0.05),
                   blurRadius: 8,
                 ),
               ],
@@ -1716,7 +1967,7 @@ class _MainViewState extends State<MainView> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.alarm, color: ShuttleTheme.neonPink, size: 20),
+                    Icon(Icons.alarm, color: ShuttleTheme.neonPink, size: 20),
                     const SizedBox(width: 8),
                     Text(
                       'TODAY\'S SCHEDULE REMINDER',
@@ -1733,10 +1984,10 @@ class _MainViewState extends State<MainView> {
                     padding: const EdgeInsets.only(bottom: 4.0),
                     child: Text(
                       '• TODAY at ${session.time} at ${session.location} (${session.court})',
-                      style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+                      style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
                     ),
                   );
-                }).toList(),
+                }),
               ],
             ),
           ),
@@ -1747,12 +1998,12 @@ class _MainViewState extends State<MainView> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: ShuttleTheme.neonYellow.withOpacity(0.15),
+              color: ShuttleTheme.neonYellow.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
               border: Border.all(color: ShuttleTheme.neonYellow, width: 1.0),
               boxShadow: [
                 BoxShadow(
-                  color: ShuttleTheme.neonYellow.withOpacity(0.05),
+                  color: ShuttleTheme.neonYellow.withValues(alpha: 0.05),
                   blurRadius: 8,
                 ),
               ],
@@ -1762,7 +2013,7 @@ class _MainViewState extends State<MainView> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.event_note, color: ShuttleTheme.neonYellow, size: 20),
+                    Icon(Icons.event_note, color: ShuttleTheme.neonYellow, size: 20),
                     const SizedBox(width: 8),
                     Text(
                       'TOMORROW\'S SCHEDULE REMINDER',
@@ -1779,10 +2030,10 @@ class _MainViewState extends State<MainView> {
                     padding: const EdgeInsets.only(bottom: 4.0),
                     child: Text(
                       '• TOMORROW at ${session.time} at ${session.location} (${session.court})',
-                      style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+                      style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
                     ),
                   );
-                }).toList(),
+                }),
               ],
             ),
           ),
@@ -1795,7 +2046,7 @@ class _MainViewState extends State<MainView> {
             decoration: BoxDecoration(
               color: ShuttleTheme.surfaceContainerLow,
               borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-              border: Border.all(color: ShuttleTheme.neonTeal.withOpacity(0.3), width: 1.0),
+              border: Border.all(color: ShuttleTheme.neonTeal.withValues(alpha: 0.3), width: 1.0),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1805,7 +2056,7 @@ class _MainViewState extends State<MainView> {
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.chat_bubble_outline, color: ShuttleTheme.neonTeal, size: 20),
+                        Icon(Icons.chat_bubble_outline, color: ShuttleTheme.neonTeal, size: 20),
                         const SizedBox(width: 8),
                         Text(
                           'UPCOMING WHATSAPP REMINDERS',
@@ -1848,8 +2099,8 @@ class _MainViewState extends State<MainView> {
                       ),
                       Switch(
                         value: _showWhatsappRemindersForMembers,
-                        activeColor: ShuttleTheme.neonTeal,
-                        activeTrackColor: ShuttleTheme.neonTeal.withOpacity(0.3),
+                        activeThumbColor: ShuttleTheme.neonTeal,
+                        activeTrackColor: ShuttleTheme.neonTeal.withValues(alpha: 0.3),
                         onChanged: (val) => _updateGlobalSettings(val),
                       ),
                     ],
@@ -1879,9 +2130,9 @@ class _MainViewState extends State<MainView> {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
-                                color: typeColor.withOpacity(0.15),
+                                color: typeColor.withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(4),
-                                border: Border.all(color: typeColor.withOpacity(0.4)),
+                                border: Border.all(color: typeColor.withValues(alpha: 0.4)),
                               ),
                               child: Text(
                                 typeLabel,
@@ -1896,7 +2147,7 @@ class _MainViewState extends State<MainView> {
                             Expanded(
                               child: Text(
                                 '$nick (${session.time} @ ${session.location})',
-                                style: ShuttleTheme.bodyMd.copyWith(color: Colors.white70),
+                                style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.7)),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -1905,14 +2156,14 @@ class _MainViewState extends State<MainView> {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                 decoration: BoxDecoration(
-                                  color: ShuttleTheme.neonYellow.withOpacity(0.1),
+                                  color: ShuttleTheme.neonYellow.withValues(alpha: 0.1),
                                   borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                                  border: Border.all(color: ShuttleTheme.neonYellow.withOpacity(0.3)),
+                                  border: Border.all(color: ShuttleTheme.neonYellow.withValues(alpha: 0.3)),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(Icons.check, size: 10, color: ShuttleTheme.neonYellow),
+                                    Icon(Icons.check, size: 10, color: ShuttleTheme.neonYellow),
                                     const SizedBox(width: 4),
                                     Text(
                                       'SENT',
@@ -2003,7 +2254,7 @@ class _MainViewState extends State<MainView> {
                 ),
                 style: OutlinedButton.styleFrom(
                   side: BorderSide(
-                    color: _filterIncompleteRoster ? ShuttleTheme.neonPink : ShuttleTheme.neonTeal.withOpacity(0.5),
+                    color: _filterIncompleteRoster ? ShuttleTheme.neonPink : ShuttleTheme.neonTeal.withValues(alpha: 0.5),
                     width: 1.0,
                   ),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -2024,7 +2275,7 @@ class _MainViewState extends State<MainView> {
           decoration: BoxDecoration(
             color: ShuttleTheme.surfaceContainerLowest,
             borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-            border: Border.all(color: ShuttleTheme.neonPink.withOpacity(0.2), width: 1.2),
+            border: Border.all(color: ShuttleTheme.neonPink.withValues(alpha: 0.2), width: 1.2),
           ),
           padding: const EdgeInsets.all(3),
           child: Row(
@@ -2041,7 +2292,7 @@ class _MainViewState extends State<MainView> {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: _scheduleCategory == 'released'
-                          ? ShuttleTheme.neonPink.withOpacity(0.15)
+                          ? ShuttleTheme.neonPink.withValues(alpha: 0.15)
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
                       border: Border.all(
@@ -2052,7 +2303,7 @@ class _MainViewState extends State<MainView> {
                       ),
                     ),
                     child: Text(
-                      'RELEASED',
+                      'ACTIVE',
                       style: ShuttleTheme.labelCaps.copyWith(
                         color: _scheduleCategory == 'released'
                             ? ShuttleTheme.neonPink
@@ -2078,7 +2329,7 @@ class _MainViewState extends State<MainView> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: _scheduleCategory == 'draft'
-                            ? ShuttleTheme.neonYellow.withOpacity(0.15)
+                            ? ShuttleTheme.neonYellow.withValues(alpha: 0.15)
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
                         border: Border.all(
@@ -2115,7 +2366,7 @@ class _MainViewState extends State<MainView> {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: _scheduleCategory == 'completed'
-                          ? ShuttleTheme.neonTeal.withOpacity(0.15)
+                          ? ShuttleTheme.neonTeal.withValues(alpha: 0.15)
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
                       border: Border.all(
@@ -2149,12 +2400,12 @@ class _MainViewState extends State<MainView> {
             decoration: BoxDecoration(
               color: ShuttleTheme.surfaceContainerLowest,
               borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-              border: Border.all(color: ShuttleTheme.neonPink.withOpacity(0.3)),
+              border: Border.all(color: ShuttleTheme.neonPink.withValues(alpha: 0.3)),
             ),
             alignment: Alignment.center,
             child: Column(
               children: [
-                const Icon(Icons.search_off_outlined, size: 48, color: ShuttleTheme.neonPink),
+                Icon(Icons.search_off_outlined, size: 48, color: ShuttleTheme.neonPink),
                 const SizedBox(height: 8),
                 Text(
                   'No sessions found matching "$_searchQuery"',
@@ -2175,7 +2426,7 @@ class _MainViewState extends State<MainView> {
                   padding: const EdgeInsets.symmetric(vertical: ShuttleTheme.sm),
                   child: Row(
                     children: [
-                      Expanded(child: Divider(color: ShuttleTheme.neonPink.withOpacity(0.2), height: 1.2)),
+                      Expanded(child: Divider(color: ShuttleTheme.neonPink.withValues(alpha: 0.2), height: 1.2)),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: ShuttleTheme.sm),
                         child: Text(
@@ -2186,48 +2437,51 @@ class _MainViewState extends State<MainView> {
                           ),
                         ),
                       ),
-                      Expanded(child: Divider(color: ShuttleTheme.neonPink.withOpacity(0.2), height: 1.2)),
+                      Expanded(child: Divider(color: ShuttleTheme.neonPink.withValues(alpha: 0.2), height: 1.2)),
                     ],
                   ),
                 ),
                 
-                ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: sessionsInMonth.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: ShuttleTheme.sm),
-                  itemBuilder: (context, idx) {
-                    final session = sessionsInMonth[idx];
-                    final isCompleted = _isSessionCompleted(session);
-                    return ScheduleCard(
-                      session: session,
-                      searchQuery: _searchQuery,
-                      isLoggedIn: _hasWriteAccess && !isCompleted,
-                      isAdmin: (_userRole == 'Admin') && !isCompleted,
-                      playerWhatsappMap: _playerWhatsappMap,
-                      sentReminderKeys: _sentReminderKeys,
-                      onWhatsAppReminderPressed: (nick, num, sess) => _sendWhatsAppReminder(nick, num, sess),
-                      onReleasePressed: _releaseSession,
-                      onEditPressed: _showEditScheduleDialog,
-                      onAddPendingPlayer: (playerName) {
-                        if (isCompleted) return;
-                        _addPendingPlayerToSession(session, playerName);
-                      },
-                      onRemovePlayer: (playerName, isPending) {
-                        if (isCompleted) return;
-                        _removePlayerFromSession(session, playerName, isPending);
-                      },
-                      onAddRegularPlayer: (index, playerName) {
-                        if (isCompleted) return;
-                        _addRegularPlayerToSession(session, index, playerName);
-                      },
-                    );
-                  },
-                ),
+                isDesktop
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              children: [
+                                for (int i = 0; i < sessionsInMonth.length; i += 2)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: ShuttleTheme.sm),
+                                    child: buildCard(sessionsInMonth[i]),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: ShuttleTheme.sm),
+                          Expanded(
+                            child: Column(
+                              children: [
+                                for (int i = 1; i < sessionsInMonth.length; i += 2)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: ShuttleTheme.sm),
+                                    child: buildCard(sessionsInMonth[i]),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      )
+                    : ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: sessionsInMonth.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: ShuttleTheme.sm),
+                        itemBuilder: (context, idx) => buildCard(sessionsInMonth[idx]),
+                      ),
                 const SizedBox(height: ShuttleTheme.sm),
               ],
             );
-          }).toList(),
+          }),
 
         const SizedBox(height: ShuttleTheme.md),
 
@@ -2249,7 +2503,7 @@ class _MainViewState extends State<MainView> {
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
                 colors: [
-                  Colors.black.withOpacity(0.85),
+                  Colors.black.withValues(alpha: 0.85),
                   Colors.transparent,
                 ],
               ),
@@ -2264,7 +2518,7 @@ class _MainViewState extends State<MainView> {
                 letterSpacing: 1.0,
                 shadows: [
                   Shadow(
-                    color: ShuttleTheme.neonPink.withOpacity(0.8),
+                    color: ShuttleTheme.neonPink.withValues(alpha: 0.8),
                     blurRadius: 10,
                   )
                 ],
@@ -2321,12 +2575,12 @@ class _MainViewState extends State<MainView> {
             decoration: BoxDecoration(
               color: ShuttleTheme.surfaceContainerLowest,
               borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-              border: Border.all(color: ShuttleTheme.neonTeal.withOpacity(0.2), width: 1.2),
+              border: Border.all(color: ShuttleTheme.neonTeal.withValues(alpha: 0.2), width: 1.2),
             ),
             padding: const EdgeInsets.all(ShuttleTheme.md),
             child: Text(
               'No system logs recorded.',
-              style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.4)),
+              style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.4)),
             ),
           )
         else
@@ -2342,8 +2596,8 @@ class _MainViewState extends State<MainView> {
                 borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
                 border: Border.all(
                   color: isCollapsed 
-                      ? ShuttleTheme.neonTeal.withOpacity(0.15) 
-                      : ShuttleTheme.neonTeal.withOpacity(0.4),
+                      ? ShuttleTheme.neonTeal.withValues(alpha: 0.15) 
+                      : ShuttleTheme.neonTeal.withValues(alpha: 0.4),
                   width: 1.2,
                 ),
               ),
@@ -2412,16 +2666,14 @@ class _MainViewState extends State<MainView> {
                             children: [
                               Text(
                                 log.title,
-                                style: ShuttleTheme.bodyMd.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
+                                style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold,
                                 ),
                               ),
                               const SizedBox(height: 6),
                               Text(
                                 log.description,
                                 style: ShuttleTheme.bodySm.copyWith(
-                                  color: ShuttleTheme.onBackground.withOpacity(0.7),
+                                  color: ShuttleTheme.onBackground.withValues(alpha: 0.7),
                                   height: 1.4,
                                 ),
                               ),
@@ -2454,7 +2706,7 @@ class _MainViewState extends State<MainView> {
           decoration: BoxDecoration(
             color: ShuttleTheme.surfaceContainerLowest,
             borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-            border: Border.all(color: ShuttleTheme.neonTeal.withOpacity(0.2), width: 1.2),
+            border: Border.all(color: ShuttleTheme.neonTeal.withValues(alpha: 0.2), width: 1.2),
           ),
           padding: const EdgeInsets.all(ShuttleTheme.md),
           child: Column(
@@ -2465,13 +2717,13 @@ class _MainViewState extends State<MainView> {
                 title: 'How does parsing work?',
                 desc: 'Simply paste any raw textual schedule containing court times, dates, and locations. Our smart heuristics search for times (like 2pm-5pm), location CC names (like Pek Kio CC), court details, and player rosters, converting them instantly into interactive dashboards.',
               ),
-              Divider(color: ShuttleTheme.neonTeal.withOpacity(0.15), height: 24),
+              Divider(color: ShuttleTheme.neonTeal.withValues(alpha: 0.15), height: 24),
               _buildInfoSection(
                 icon: Icons.sports_tennis,
                 title: 'Slay or Sashay Away',
                 desc: 'Badminton is all about energy and precision! Match courts with intense, robust play, follow guidelines, and represent absolute athletic readiness. Keep your racquet swinging and stay on top of the list.',
               ),
-              Divider(color: ShuttleTheme.neonTeal.withOpacity(0.15), height: 24),
+              Divider(color: ShuttleTheme.neonTeal.withValues(alpha: 0.15), height: 24),
               _buildInfoSection(
                 icon: Icons.star_border,
                 title: 'Slay Philosophy',
@@ -2562,8 +2814,8 @@ class _MainViewState extends State<MainView> {
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-          border: Border.all(color: color.withOpacity(0.3), width: 1),
-          color: color.withOpacity(0.05),
+          border: Border.all(color: color.withValues(alpha: 0.3), width: 1),
+          color: color.withValues(alpha: 0.05),
         ),
         child: Row(
           children: [
@@ -2571,9 +2823,7 @@ class _MainViewState extends State<MainView> {
             const SizedBox(width: 12),
             Text(
               'Sign in with $provider',
-              style: ShuttleTheme.bodyMd.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
+              style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold,
               ),
             ),
             const Spacer(),
@@ -2712,7 +2962,7 @@ class _MainViewState extends State<MainView> {
               backgroundColor: ShuttleTheme.surfaceContainerLowest,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-                side: const BorderSide(color: ShuttleTheme.neonTeal, width: 1.5),
+                side: BorderSide(color: ShuttleTheme.neonTeal, width: 1.5),
               ),
               title: Text(
                 codeSent ? 'ENTER OTP CODE' : 'PHONE NUMBER SIGN IN',
@@ -2734,16 +2984,16 @@ class _MainViewState extends State<MainView> {
                     TextField(
                       controller: phoneController,
                       keyboardType: TextInputType.phone,
-                      style: const TextStyle(color: Colors.white),
+                      style: TextStyle(color: ShuttleTheme.onBackground),
                       decoration: InputDecoration(
                         labelText: 'Phone Number',
-                        labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                        labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                         prefixText: '+65 ',
-                        prefixStyle: const TextStyle(color: Colors.white),
+                        prefixStyle: TextStyle(color: ShuttleTheme.onBackground),
                         enabledBorder: OutlineInputBorder(
-                          borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                         ),
-                        focusedBorder: const OutlineInputBorder(
+                        focusedBorder: OutlineInputBorder(
                           borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                         ),
                       ),
@@ -2757,14 +3007,14 @@ class _MainViewState extends State<MainView> {
                     TextField(
                       controller: codeController,
                       keyboardType: TextInputType.number,
-                      style: const TextStyle(color: Colors.white),
+                      style: TextStyle(color: ShuttleTheme.onBackground),
                       decoration: InputDecoration(
                         labelText: '6-digit Verification Code',
-                        labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                        labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                         enabledBorder: OutlineInputBorder(
-                          borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                         ),
-                        focusedBorder: const OutlineInputBorder(
+                        focusedBorder: OutlineInputBorder(
                           borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                         ),
                       ),
@@ -2827,14 +3077,14 @@ class _MainViewState extends State<MainView> {
               surfaceTintColor: ShuttleTheme.surfaceContainerLowest,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-                side: const BorderSide(
+                side: BorderSide(
                   color: ShuttleTheme.neonTeal,
                   width: 1.5,
                 ),
               ),
               title: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.article_outlined,
                     color: ShuttleTheme.neonTeal,
                     size: 24,
@@ -2857,7 +3107,7 @@ class _MainViewState extends State<MainView> {
                     ? Center(
                         child: Text(
                           'No system logs recorded.',
-                          style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.4)),
+                          style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.4)),
                         ),
                       )
                     : ListView.builder(
@@ -2875,8 +3125,8 @@ class _MainViewState extends State<MainView> {
                               borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
                               border: Border.all(
                                 color: isCollapsed 
-                                    ? ShuttleTheme.neonTeal.withOpacity(0.15) 
-                                    : ShuttleTheme.neonTeal.withOpacity(0.4),
+                                    ? ShuttleTheme.neonTeal.withValues(alpha: 0.15) 
+                                    : ShuttleTheme.neonTeal.withValues(alpha: 0.4),
                                 width: 1.2,
                               ),
                             ),
@@ -2990,11 +3240,11 @@ class _MainViewState extends State<MainView> {
               surfaceTintColor: ShuttleTheme.surfaceContainerLowest,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-                side: const BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+                side: BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
               ),
               title: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.calendar_today,
                     color: ShuttleTheme.neonPink,
                     size: 24,
@@ -3018,14 +3268,14 @@ class _MainViewState extends State<MainView> {
                     children: [
                       TextField(
                         controller: dateController,
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: ShuttleTheme.onBackground),
                         decoration: InputDecoration(
                           labelText: 'Date (e.g. May 31, Sun)',
-                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                           enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                           ),
-                          focusedBorder: const OutlineInputBorder(
+                          focusedBorder: OutlineInputBorder(
                             borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                           ),
                         ),
@@ -3033,14 +3283,14 @@ class _MainViewState extends State<MainView> {
                       const SizedBox(height: 12),
                       TextField(
                         controller: timeController,
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: ShuttleTheme.onBackground),
                         decoration: InputDecoration(
                           labelText: 'Time (e.g. 2pm - 5pm)',
-                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                           enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                           ),
-                          focusedBorder: const OutlineInputBorder(
+                          focusedBorder: OutlineInputBorder(
                             borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                           ),
                         ),
@@ -3048,14 +3298,14 @@ class _MainViewState extends State<MainView> {
                       const SizedBox(height: 12),
                       TextField(
                         controller: locationController,
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: ShuttleTheme.onBackground),
                         decoration: InputDecoration(
                           labelText: 'Location (e.g. Pek Kio CC)',
-                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                           enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                           ),
-                          focusedBorder: const OutlineInputBorder(
+                          focusedBorder: OutlineInputBorder(
                             borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                           ),
                         ),
@@ -3063,14 +3313,14 @@ class _MainViewState extends State<MainView> {
                       const SizedBox(height: 12),
                       TextField(
                         controller: courtController,
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: ShuttleTheme.onBackground),
                         decoration: InputDecoration(
                           labelText: 'Court (e.g. Court 3)',
-                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                           enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                           ),
-                          focusedBorder: const OutlineInputBorder(
+                          focusedBorder: OutlineInputBorder(
                             borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                           ),
                         ),
@@ -3079,14 +3329,14 @@ class _MainViewState extends State<MainView> {
                       TextField(
                         controller: priceController,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: ShuttleTheme.onBackground),
                         decoration: InputDecoration(
                           labelText: 'Price RM (e.g. 15.00)',
-                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                           enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                           ),
-                          focusedBorder: const OutlineInputBorder(
+                          focusedBorder: OutlineInputBorder(
                             borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                           ),
                         ),
@@ -3095,30 +3345,30 @@ class _MainViewState extends State<MainView> {
                       TextField(
                         controller: maxPlayersController,
                         keyboardType: TextInputType.number,
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: ShuttleTheme.onBackground),
                         decoration: InputDecoration(
                           labelText: 'Max Players (e.g. 4)',
-                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                           enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                           ),
-                          focusedBorder: const OutlineInputBorder(
+                          focusedBorder: OutlineInputBorder(
                             borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                           ),
                         ),
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: selectedStatus,
+                        initialValue: selectedStatus,
                         dropdownColor: ShuttleTheme.surfaceContainerLowest,
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: ShuttleTheme.onBackground),
                         decoration: InputDecoration(
                           labelText: 'Status',
-                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                           enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                           ),
-                          focusedBorder: const OutlineInputBorder(
+                          focusedBorder: OutlineInputBorder(
                             borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                           ),
                         ),
@@ -3143,7 +3393,7 @@ class _MainViewState extends State<MainView> {
                   onPressed: () => Navigator.pop(context),
                   child: Text(
                     'CANCEL',
-                    style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.6)),
+                    style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.6)),
                   ),
                 ),
                 ElevatedButton(
@@ -3157,7 +3407,7 @@ class _MainViewState extends State<MainView> {
 
                     if (date.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
+                        SnackBar(
                           content: Text('Date cannot be empty.'),
                           backgroundColor: ShuttleTheme.neonPink,
                         ),
@@ -3218,7 +3468,7 @@ class _MainViewState extends State<MainView> {
   void _showEditScheduleDialog(BadmintonSession session) {
     if (_userRole != 'Admin') {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Only administrators can edit the schedule.'),
           backgroundColor: ShuttleTheme.neonPink,
         ),
@@ -3228,7 +3478,7 @@ class _MainViewState extends State<MainView> {
 
     if (_isSessionCompleted(session)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Completed schedules cannot be modified.'),
           backgroundColor: ShuttleTheme.neonPink,
         ),
@@ -3255,11 +3505,11 @@ class _MainViewState extends State<MainView> {
               surfaceTintColor: ShuttleTheme.surfaceContainerLowest,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-                side: const BorderSide(color: ShuttleTheme.neonTeal, width: 1.5),
+                side: BorderSide(color: ShuttleTheme.neonTeal, width: 1.5),
               ),
               title: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.edit,
                     color: ShuttleTheme.neonTeal,
                     size: 24,
@@ -3284,15 +3534,15 @@ class _MainViewState extends State<MainView> {
                       TextField(
                         controller: dateController,
                         readOnly: true,
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: ShuttleTheme.onBackground),
                         decoration: InputDecoration(
                           labelText: 'Date (tap to select)',
-                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
-                          suffixIcon: const Icon(Icons.calendar_today, color: ShuttleTheme.neonPink),
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
+                          suffixIcon: Icon(Icons.calendar_today, color: ShuttleTheme.neonPink),
                           enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                           ),
-                          focusedBorder: const OutlineInputBorder(
+                          focusedBorder: OutlineInputBorder(
                             borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                           ),
                         ),
@@ -3317,7 +3567,7 @@ class _MainViewState extends State<MainView> {
                             builder: (context, child) {
                               return Theme(
                                 data: Theme.of(context).copyWith(
-                                  colorScheme: const ColorScheme.dark(
+                                  colorScheme: ColorScheme.dark(
                                     primary: ShuttleTheme.neonTeal,
                                     onPrimary: Colors.black,
                                     surface: ShuttleTheme.surfaceContainerLowest,
@@ -3345,14 +3595,14 @@ class _MainViewState extends State<MainView> {
                       const SizedBox(height: 12),
                       TextField(
                         controller: timeController,
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: ShuttleTheme.onBackground),
                         decoration: InputDecoration(
                           labelText: 'Time (e.g. 2pm - 5pm)',
-                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                           enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                           ),
-                          focusedBorder: const OutlineInputBorder(
+                          focusedBorder: OutlineInputBorder(
                             borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                           ),
                         ),
@@ -3360,14 +3610,14 @@ class _MainViewState extends State<MainView> {
                       const SizedBox(height: 12),
                       TextField(
                         controller: locationController,
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: ShuttleTheme.onBackground),
                         decoration: InputDecoration(
                           labelText: 'Location (e.g. Pek Kio CC)',
-                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                           enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                           ),
-                          focusedBorder: const OutlineInputBorder(
+                          focusedBorder: OutlineInputBorder(
                             borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                           ),
                         ),
@@ -3375,14 +3625,14 @@ class _MainViewState extends State<MainView> {
                       const SizedBox(height: 12),
                       TextField(
                         controller: courtController,
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: ShuttleTheme.onBackground),
                         decoration: InputDecoration(
                           labelText: 'Court (e.g. Court 3)',
-                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                           enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                           ),
-                          focusedBorder: const OutlineInputBorder(
+                          focusedBorder: OutlineInputBorder(
                             borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                           ),
                         ),
@@ -3393,16 +3643,16 @@ class _MainViewState extends State<MainView> {
                           SizedBox(
                             width: 100,
                             child: DropdownButtonFormField<String>(
-                              value: selectedCurrency,
+                              initialValue: selectedCurrency,
                               dropdownColor: ShuttleTheme.surfaceContainerLowest,
-                              style: const TextStyle(color: Colors.white),
+                              style: TextStyle(color: ShuttleTheme.onBackground),
                               decoration: InputDecoration(
                                 labelText: 'Currency',
-                                labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                                labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                                 enabledBorder: OutlineInputBorder(
-                                  borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                                  borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                                 ),
-                                focusedBorder: const OutlineInputBorder(
+                                focusedBorder: OutlineInputBorder(
                                   borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                                 ),
                               ),
@@ -3425,14 +3675,14 @@ class _MainViewState extends State<MainView> {
                             child: TextField(
                               controller: priceController,
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              style: const TextStyle(color: Colors.white),
+                              style: TextStyle(color: ShuttleTheme.onBackground),
                               decoration: InputDecoration(
                                 labelText: 'Price (e.g. 15.00)',
-                                labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                                labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                                 enabledBorder: OutlineInputBorder(
-                                  borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                                  borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                                 ),
-                                focusedBorder: const OutlineInputBorder(
+                                focusedBorder: OutlineInputBorder(
                                   borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                                 ),
                               ),
@@ -3444,30 +3694,30 @@ class _MainViewState extends State<MainView> {
                       TextField(
                         controller: maxPlayersController,
                         keyboardType: TextInputType.number,
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: ShuttleTheme.onBackground),
                         decoration: InputDecoration(
                           labelText: 'Max Players (e.g. 4)',
-                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                           enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                           ),
-                          focusedBorder: const OutlineInputBorder(
+                          focusedBorder: OutlineInputBorder(
                             borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                           ),
                         ),
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: selectedStatus,
+                        initialValue: selectedStatus,
                         dropdownColor: ShuttleTheme.surfaceContainerLowest,
-                        style: const TextStyle(color: Colors.white),
+                        style: TextStyle(color: ShuttleTheme.onBackground),
                         decoration: InputDecoration(
                           labelText: 'Status',
-                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
                           enabledBorder: OutlineInputBorder(
-                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
                           ),
-                          focusedBorder: const OutlineInputBorder(
+                          focusedBorder: OutlineInputBorder(
                             borderSide: BorderSide(color: ShuttleTheme.neonTeal),
                           ),
                         ),
@@ -3492,7 +3742,7 @@ class _MainViewState extends State<MainView> {
                   onPressed: () => Navigator.pop(context),
                   child: Text(
                     'CANCEL',
-                    style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.6)),
+                    style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.6)),
                   ),
                 ),
                 ElevatedButton(
@@ -3506,7 +3756,7 @@ class _MainViewState extends State<MainView> {
 
                     if (date.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
+                        SnackBar(
                           content: Text('Date cannot be empty.'),
                           backgroundColor: ShuttleTheme.neonPink,
                         ),
@@ -3568,7 +3818,7 @@ class _MainViewState extends State<MainView> {
                     
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
+                        SnackBar(
                           content: Text('Schedule updated successfully!'),
                           backgroundColor: ShuttleTheme.neonTeal,
                         ),
@@ -3598,14 +3848,14 @@ class _MainViewState extends State<MainView> {
             backgroundColor: ShuttleTheme.surfaceContainerLowest,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-              side: const BorderSide(
+              side: BorderSide(
                 color: ShuttleTheme.neonPink,
                 width: 1.5,
               ),
             ),
             title: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.notifications_none,
                   color: ShuttleTheme.neonPink,
                   size: 24,
@@ -3625,7 +3875,7 @@ class _MainViewState extends State<MainView> {
               padding: const EdgeInsets.symmetric(vertical: 16.0),
               child: Text(
                 'Please log in to view notification alerts.',
-                style: ShuttleTheme.bodyMd.copyWith(color: Colors.white70),
+                style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.7)),
               ),
             ),
             actions: [
@@ -3662,14 +3912,14 @@ class _MainViewState extends State<MainView> {
           surfaceTintColor: ShuttleTheme.surfaceContainerLowest,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-            side: const BorderSide(
+            side: BorderSide(
               color: ShuttleTheme.neonPink,
               width: 1.5,
             ),
           ),
           title: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.notifications_active,
                 color: ShuttleTheme.neonPink,
                 size: 24,
@@ -3694,7 +3944,7 @@ class _MainViewState extends State<MainView> {
                     child: Text(
                       'No notifications yet.',
                       style: ShuttleTheme.bodyMd.copyWith(
-                        color: ShuttleTheme.onBackground.withOpacity(0.5),
+                        color: ShuttleTheme.onBackground.withValues(alpha: 0.5),
                       ),
                       textAlign: TextAlign.center,
                     ),
@@ -3712,7 +3962,7 @@ class _MainViewState extends State<MainView> {
                         ),
                         child: Text(
                           _notifications[index],
-                          style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+                          style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
                         ),
                       );
                     },
@@ -3781,188 +4031,239 @@ class _MainViewState extends State<MainView> {
                 ],
               ),
               content: _isLoggedIn
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 72,
-                          height: 72,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: _getProviderColor(_loginProvider).withOpacity(0.15),
-                            border: Border.all(color: _getProviderColor(_loginProvider), width: 2),
-                            boxShadow: [
-                              BoxShadow(
-                                color: _getProviderColor(_loginProvider).withOpacity(0.3),
-                                blurRadius: 8,
-                                spreadRadius: 1,
-                              ),
-                            ],
-                            image: (_loginPicture != null && _loginPicture!.isNotEmpty)
-                                ? DecorationImage(
-                                    image: NetworkImage(_loginPicture!),
-                                    fit: BoxFit.cover,
+                  ? SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 72,
+                            height: 72,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _getProviderColor(_loginProvider).withValues(alpha: 0.15),
+                              border: Border.all(color: _getProviderColor(_loginProvider), width: 2),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: _getProviderColor(_loginProvider).withValues(alpha: 0.3),
+                                  blurRadius: 8,
+                                  spreadRadius: 1,
+                                ),
+                              ],
+                              image: (_loginPicture != null && _loginPicture!.isNotEmpty)
+                                  ? DecorationImage(
+                                      image: NetworkImage(_loginPicture!),
+                                      fit: BoxFit.cover,
+                                    )
+                                  : null,
+                            ),
+                            child: (_loginPicture == null || _loginPicture!.isEmpty)
+                                ? Center(
+                                    child: Icon(
+                                      _getProviderIcon(_loginProvider),
+                                      color: _getProviderColor(_loginProvider),
+                                      size: 36,
+                                    ),
                                   )
                                 : null,
                           ),
-                          child: (_loginPicture == null || _loginPicture!.isEmpty)
-                              ? Center(
-                                  child: Icon(
-                                    _getProviderIcon(_loginProvider),
-                                    color: _getProviderColor(_loginProvider),
-                                    size: 36,
-                                  ),
-                                )
-                              : null,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          _loggedInUser ?? '',
-                          style: ShuttleTheme.headlineSm.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        if (_loginEmail != null && _loginEmail!.isNotEmpty) ...[
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 16),
                           Text(
-                            _loginEmail!,
+                            _loggedInUser ?? '',
+                            style: ShuttleTheme.headlineSm.copyWith(
+                              color: ShuttleTheme.onBackground,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          if (_loginEmail != null && _loginEmail!.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              _loginEmail!,
+                              style: ShuttleTheme.bodySm.copyWith(
+                                color: ShuttleTheme.onBackground.withValues(alpha: 0.7),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 4),
+                          Text(
+                            'Signed in via $_loginProvider',
                             style: ShuttleTheme.bodySm.copyWith(
-                              color: ShuttleTheme.onBackground.withOpacity(0.7),
+                              color: ShuttleTheme.onBackground.withValues(alpha: 0.5),
                             ),
-                          ),
-                        ],
-                        const SizedBox(height: 4),
-                        Text(
-                          'Signed in via $_loginProvider',
-                          style: ShuttleTheme.bodySm.copyWith(
-                            color: ShuttleTheme.onBackground.withOpacity(0.5),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: _userRole == 'Admin'
-                                ? ShuttleTheme.neonPink.withOpacity(0.15)
-                                : ShuttleTheme.neonTeal.withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                            border: Border.all(
-                              color: _userRole == 'Admin'
-                                  ? ShuttleTheme.neonPink
-                                  : ShuttleTheme.neonTeal,
-                              width: 1.0,
-                            ),
-                          ),
-                          child: Text(
-                            'ROLE: ${_userRole.toUpperCase()}',
-                            style: ShuttleTheme.labelCaps.copyWith(
-                              color: _userRole == 'Admin'
-                                  ? ShuttleTheme.neonPink
-                                  : ShuttleTheme.neonTeal,
-                            ),
-                          ),
-                        ),
-                         const SizedBox(height: 16),
-                        if (_userRole == 'Player') ...[
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Checkbox(
-                                value: _memberRequest,
-                                activeColor: ShuttleTheme.neonYellow,
-                                checkColor: Colors.black,
-                                onChanged: (bool? newValue) async {
-                                  if (newValue != null) {
-                                    final success = await _updateFirestoreMemberRequest(_loginEmail ?? '', newValue);
-                                    if (success) {
-                                      final prefs = await SharedPreferences.getInstance();
-                                      await prefs.setBool('login_member_request', newValue);
-                                      setStateDialog(() {
-                                        _memberRequest = newValue;
-                                      });
-                                    } else {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(
-                                          content: Text('Failed to update request status.'),
-                                          backgroundColor: ShuttleTheme.neonPink,
-                                        ),
-                                      );
-                                    }
-                                  }
-                                },
-                              ),
-                              Text(
-                                'Apply for Club Member Admission',
-                                style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        if (_isLoggedIn) ...[
-                          const Divider(color: Colors.white10),
-                          const SizedBox(height: 12),
-                          Text(
-                            'PROFILE DETAILS',
-                            style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonTeal, fontSize: 8),
                           ),
                           const SizedBox(height: 8),
-                           TextField(
-                            controller: nicknameController,
-                            style: const TextStyle(color: Colors.white),
-                            decoration: InputDecoration(
-                              labelText: 'Nickname',
-                              labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
-                              enabledBorder: OutlineInputBorder(
-                                borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: _userRole == 'Admin'
+                                  ? ShuttleTheme.neonPink.withValues(alpha: 0.15)
+                                  : ShuttleTheme.neonTeal.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                              border: Border.all(
+                                color: _userRole == 'Admin'
+                                    ? ShuttleTheme.neonPink
+                                    : ShuttleTheme.neonTeal,
+                                width: 1.0,
                               ),
-                              focusedBorder: const OutlineInputBorder(
-                                borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                            ),
+                            child: Text(
+                              'ROLE: ${_userRole.toUpperCase()}',
+                              style: ShuttleTheme.labelCaps.copyWith(
+                                color: _userRole == 'Admin'
+                                    ? ShuttleTheme.neonPink
+                                    : ShuttleTheme.neonTeal,
                               ),
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: whatsappController,
-                            style: const TextStyle(color: Colors.white),
-                            decoration: InputDecoration(
-                              labelText: 'WhatsApp Number (e.g. +60123456789)',
-                              labelStyle: TextStyle(color: ShuttleTheme.onBackground.withOpacity(0.5)),
-                              enabledBorder: OutlineInputBorder(
-                                borderSide: BorderSide(color: ShuttleTheme.onBackground.withOpacity(0.2)),
-                              ),
-                              focusedBorder: const OutlineInputBorder(
-                                borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                           const SizedBox(height: 16),
+                          if (_userRole == 'Player') ...[
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Checkbox(
+                                  value: _memberRequest,
+                                  activeColor: ShuttleTheme.neonYellow,
+                                  checkColor: Colors.black,
+                                  onChanged: (bool? newValue) async {
+                                    if (newValue != null) {
+                                      final success = await _updateFirestoreMemberRequest(_loginEmail ?? '', newValue);
+                                      if (success) {
+                                        final prefs = await SharedPreferences.getInstance();
+                                        await prefs.setBool('login_member_request', newValue);
+                                        setStateDialog(() {
+                                          _memberRequest = newValue;
+                                        });
+                                      } else {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text('Failed to update request status.'),
+                                            backgroundColor: ShuttleTheme.neonPink,
+                                          ),
+                                        );
+                                      }
+                                    }
+                                  },
+                                ),
+                                Text(
+                                  'Apply for Club Member Admission',
+                                  style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          if (_isLoggedIn) ...[
+                            const Divider(color: Colors.white10),
+                            const SizedBox(height: 12),
+                            Text(
+                              'PROFILE DETAILS',
+                              style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonTeal, fontSize: 8),
+                            ),
+                            const SizedBox(height: 8),
+                             TextField(
+                              controller: nicknameController,
+                              style: TextStyle(color: ShuttleTheme.onBackground),
+                              decoration: InputDecoration(
+                                labelText: 'Nickname',
+                                labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
+                                enabledBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                                ),
                               ),
                             ),
-                            keyboardType: TextInputType.phone,
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Checkbox(
-                                value: hideEmailTemp,
-                                activeColor: ShuttleTheme.neonTeal,
-                                checkColor: Colors.black,
-                                onChanged: (bool? val) {
-                                  if (val != null) {
-                                    setStateDialog(() {
-                                      hideEmailTemp = val;
-                                    });
-                                  }
-                                },
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: whatsappController,
+                              style: TextStyle(color: ShuttleTheme.onBackground),
+                              decoration: InputDecoration(
+                                labelText: 'WhatsApp Number (e.g. +60123456789)',
+                                labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
+                                enabledBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                                ),
                               ),
-                              Text(
-                                'Hide my email from others',
-                                style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+                              keyboardType: TextInputType.phone,
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Checkbox(
+                                  value: hideEmailTemp,
+                                  activeColor: ShuttleTheme.neonTeal,
+                                  checkColor: Colors.black,
+                                  onChanged: (bool? val) {
+                                    if (val != null) {
+                                      setStateDialog(() {
+                                        hideEmailTemp = val;
+                                      });
+                                    }
+                                  },
+                                ),
+                                Text(
+                                  'Hide my email from others',
+                                  style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
+                                ),
+                              ],
+                            ),
+                            const Divider(color: Colors.white10),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'APP THEME',
+                                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.neonTeal, fontSize: 8),
                               ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(height: 6),
+                            DropdownButtonFormField<ShuttleThemeMode>(
+                              initialValue: ShuttleTheme.currentMode,
+                              dropdownColor: ShuttleTheme.surfaceContainerLow,
+                              style: TextStyle(color: ShuttleTheme.onBackground),
+                              decoration: InputDecoration(
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                enabledBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                                ),
+                              ),
+                              items: [
+                                DropdownMenuItem(
+                                  value: ShuttleThemeMode.cyber,
+                                  child: Text('Cyber Glow', style: TextStyle(color: ShuttleTheme.onBackground)),
+                                ),
+                                DropdownMenuItem(
+                                  value: ShuttleThemeMode.dark,
+                                  child: Text('Dark Mode', style: TextStyle(color: ShuttleTheme.onBackground)),
+                                ),
+                                DropdownMenuItem(
+                                  value: ShuttleThemeMode.plain,
+                                  child: Text('Plain (Light)', style: TextStyle(color: ShuttleTheme.onBackground)),
+                                ),
+                                DropdownMenuItem(
+                                  value: ShuttleThemeMode.contrast,
+                                  child: Text('High Contrast', style: TextStyle(color: ShuttleTheme.onBackground)),
+                                ),
+                              ],
+                              onChanged: (ShuttleThemeMode? newMode) async {
+                                if (newMode != null) {
+                                  setStateDialog(() {});
+                                  ShuttleTheme.currentMode = newMode;
+                                  final prefs = await SharedPreferences.getInstance();
+                                  await prefs.setString('app_theme_mode', newMode.name);
+                                }
+                              },
+                            ),
                           const SizedBox(height: 12),
                           if (isSavingProfile)
-                            const Center(child: CircularProgressIndicator(color: ShuttleTheme.neonTeal))
+                            Center(child: CircularProgressIndicator(color: ShuttleTheme.neonTeal))
                           else
                             ElevatedButton(
                               onPressed: () async {
@@ -3972,7 +4273,7 @@ class _MainViewState extends State<MainView> {
                                 final nick = nicknameController.text.trim();
                                 if (hideEmailTemp && nick.isEmpty) {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
+                                    SnackBar(
                                       content: Text('Nickname is required when hiding email.'),
                                       backgroundColor: ShuttleTheme.neonPink,
                                     ),
@@ -4057,7 +4358,7 @@ class _MainViewState extends State<MainView> {
                                     });
 
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
+                                      SnackBar(
                                         content: Text('Profile saved successfully!'),
                                         backgroundColor: ShuttleTheme.neonTeal,
                                       ),
@@ -4094,7 +4395,8 @@ class _MainViewState extends State<MainView> {
                           style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground),
                         ),
                       ],
-                    )
+                    ),
+                  )
                   : SingleChildScrollView(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -4133,7 +4435,7 @@ class _MainViewState extends State<MainView> {
                                 ),
                                 child: Row(
                                   children: [
-                                    const Icon(Icons.warning_amber_rounded, color: ShuttleTheme.neonYellow, size: 16),
+                                    Icon(Icons.warning_amber_rounded, color: ShuttleTheme.neonYellow, size: 16),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
@@ -4181,7 +4483,7 @@ class _MainViewState extends State<MainView> {
                       });
                       Navigator.of(context).pop();
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
+                        SnackBar(
                           content: Text('Successfully logged out.'),
                           backgroundColor: ShuttleTheme.neonPink,
                         ),
@@ -4214,10 +4516,10 @@ class _MainViewState extends State<MainView> {
   }
 
   void _showManagePlayersDialog() {
-    List<Map<String, String>> _users = [];
-    bool _isLoading = true;
-    final _emailController = TextEditingController();
-    String _selectedAddRole = 'Player';
+    List<Map<String, String>> users0 = [];
+    bool isLoading = true;
+    final emailController = TextEditingController();
+    String selectedAddRole = 'Player';
 
     showDialog(
       context: context,
@@ -4225,20 +4527,20 @@ class _MainViewState extends State<MainView> {
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setStateDialog) {
-            void _loadUsers() async {
+            void loadUsers() async {
               setStateDialog(() {
-                _isLoading = true;
+                isLoading = true;
               });
               final users = await _fetchFirestoreUsers();
               setStateDialog(() {
-                _users = users;
-                _isLoading = false;
+                users0 = users;
+                isLoading = false;
               });
             }
 
             // Trigger fetch on first build
-            if (_isLoading && _users.isEmpty) {
-              Future.microtask(() => _loadUsers());
+            if (isLoading && users0.isEmpty) {
+              Future.microtask(() => loadUsers());
             }
 
             return AlertDialog(
@@ -4246,14 +4548,14 @@ class _MainViewState extends State<MainView> {
               surfaceTintColor: ShuttleTheme.surfaceContainerLowest,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-                side: const BorderSide(
+                side: BorderSide(
                   color: ShuttleTheme.neonPink,
                   width: 1.5,
                 ),
               ),
               title: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.admin_panel_settings,
                     color: ShuttleTheme.neonPink,
                     size: 28,
@@ -4288,17 +4590,17 @@ class _MainViewState extends State<MainView> {
                       children: [
                         Expanded(
                           child: TextField(
-                            controller: _emailController,
-                            style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+                            controller: emailController,
+                            style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
                             decoration: InputDecoration(
                               hintText: 'Enter player email',
                               hintStyle: ShuttleTheme.bodyMd.copyWith(
-                                color: ShuttleTheme.onBackground.withOpacity(0.3),
+                                color: ShuttleTheme.onBackground.withValues(alpha: 0.3),
                               ),
-                              enabledBorder: const UnderlineInputBorder(
+                              enabledBorder: UnderlineInputBorder(
                                 borderSide: BorderSide(color: ShuttleTheme.outline),
                               ),
-                              focusedBorder: const UnderlineInputBorder(
+                              focusedBorder: UnderlineInputBorder(
                                 borderSide: BorderSide(color: ShuttleTheme.neonYellow),
                               ),
                             ),
@@ -4306,10 +4608,10 @@ class _MainViewState extends State<MainView> {
                         ),
                         const SizedBox(width: 12),
                         DropdownButton<String>(
-                          value: _selectedAddRole,
+                          value: selectedAddRole,
                           dropdownColor: ShuttleTheme.surfaceContainerLow,
                           underline: Container(),
-                          style: ShuttleTheme.bodyMd.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                          style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold),
                           items: <String>['Admin', 'Member', 'Player']
                               .map<DropdownMenuItem<String>>((String value) {
                             return DropdownMenuItem<String>(
@@ -4329,19 +4631,19 @@ class _MainViewState extends State<MainView> {
                           onChanged: (String? newValue) {
                             if (newValue != null) {
                               setStateDialog(() {
-                                _selectedAddRole = newValue;
+                                selectedAddRole = newValue;
                               });
                             }
                           },
                         ),
                         const SizedBox(width: 12),
                         IconButton(
-                          icon: const Icon(Icons.add, color: ShuttleTheme.neonYellow),
+                          icon: Icon(Icons.add, color: ShuttleTheme.neonYellow),
                           onPressed: () async {
-                            final email = _emailController.text.trim();
+                            final email = emailController.text.trim();
                             if (email.isEmpty || !email.contains('@')) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
+                                SnackBar(
                                   content: Text('Please enter a valid email address.'),
                                   backgroundColor: ShuttleTheme.neonPink,
                                 ),
@@ -4349,24 +4651,24 @@ class _MainViewState extends State<MainView> {
                               return;
                             }
                             setStateDialog(() {
-                              _isLoading = true;
+                              isLoading = true;
                             });
-                            final success = await _updateFirestoreUserRole(email, _selectedAddRole);
+                            final success = await _updateFirestoreUserRole(email, selectedAddRole);
                             if (success) {
-                              _emailController.clear();
-                              _loadUsers();
+                              emailController.clear();
+                              loadUsers();
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text('Added $email as $_selectedAddRole successfully!'),
+                                  content: Text('Added $email as $selectedAddRole successfully!'),
                                   backgroundColor: ShuttleTheme.neonTeal,
                                 ),
                               );
                             } else {
                               setStateDialog(() {
-                                _isLoading = false;
+                                isLoading = false;
                               });
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
+                                SnackBar(
                                   content: Text('Failed to add player.'),
                                   backgroundColor: ShuttleTheme.neonPink,
                                 ),
@@ -4388,21 +4690,21 @@ class _MainViewState extends State<MainView> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    if (_isLoading)
-                      const Center(
+                    if (isLoading)
+                      Center(
                         child: Padding(
                           padding: EdgeInsets.symmetric(vertical: 24.0),
                           child: CircularProgressIndicator(color: ShuttleTheme.neonPink),
                         ),
                       )
-                    else if (_users.isEmpty)
+                    else if (users0.isEmpty)
                       Center(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 24.0),
                           child: Text(
                             'No registered players found.',
                             style: ShuttleTheme.bodyMd.copyWith(
-                              color: ShuttleTheme.onBackground.withOpacity(0.5),
+                              color: ShuttleTheme.onBackground.withValues(alpha: 0.5),
                             ),
                           ),
                         ),
@@ -4411,9 +4713,9 @@ class _MainViewState extends State<MainView> {
                       Expanded(
                         child: ListView.builder(
                           shrinkWrap: true,
-                          itemCount: _users.length,
+                          itemCount: users0.length,
                           itemBuilder: (context, index) {
-                            final user = _users[index];
+                            final user = users0[index];
                             final email = user['email'] ?? '';
                             final role = user['role'] ?? 'Player';
                             final nickname = user['nickname'] ?? '';
@@ -4425,10 +4727,10 @@ class _MainViewState extends State<MainView> {
                               margin: const EdgeInsets.only(bottom: 8.0),
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                               decoration: BoxDecoration(
-                                color: ShuttleTheme.surfaceContainerLow.withOpacity(0.5),
+                                color: ShuttleTheme.surfaceContainerLow.withValues(alpha: 0.5),
                                 borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
                                 border: Border.all(
-                                  color: ShuttleTheme.outline.withOpacity(0.1),
+                                  color: ShuttleTheme.outline.withValues(alpha: 0.1),
                                   width: 1.0,
                                 ),
                               ),
@@ -4437,9 +4739,7 @@ class _MainViewState extends State<MainView> {
                                   Expanded(
                                     child: Text(
                                       displayName,
-                                      style: ShuttleTheme.bodyMd.copyWith(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
+                                      style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold,
                                       ),
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -4449,7 +4749,7 @@ class _MainViewState extends State<MainView> {
                                     value: role,
                                     dropdownColor: ShuttleTheme.surfaceContainerLow,
                                     underline: Container(),
-                                    style: ShuttleTheme.bodyMd.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                                    style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold),
                                     items: <String>['Admin', 'Member', 'Player']
                                         .map<DropdownMenuItem<String>>((String value) {
                                       return DropdownMenuItem<String>(
@@ -4469,11 +4769,11 @@ class _MainViewState extends State<MainView> {
                                     onChanged: (String? newValue) async {
                                       if (newValue != null && newValue != role) {
                                         setStateDialog(() {
-                                          _isLoading = true;
+                                          isLoading = true;
                                         });
                                         final success = await _updateFirestoreUserRole(email, newValue);
                                         if (success) {
-                                          _loadUsers();
+                                          loadUsers();
                                           ScaffoldMessenger.of(context).showSnackBar(
                                             SnackBar(
                                               content: Text('Updated $email to $newValue!'),
@@ -4482,10 +4782,10 @@ class _MainViewState extends State<MainView> {
                                           );
                                         } else {
                                           setStateDialog(() {
-                                            _isLoading = false;
+                                            isLoading = false;
                                           });
                                           ScaffoldMessenger.of(context).showSnackBar(
-                                            const SnackBar(
+                                            SnackBar(
                                               content: Text('Failed to update role.'),
                                               backgroundColor: ShuttleTheme.neonPink,
                                             ),
@@ -4506,7 +4806,7 @@ class _MainViewState extends State<MainView> {
               actions: [
                 TextButton(
                   onPressed: () {
-                    _emailController.dispose();
+                    emailController.dispose();
                     Navigator.of(context).pop();
                     _showProfileDialog(); // Go back to profile view
                   },
@@ -4749,11 +5049,11 @@ class _MainViewState extends State<MainView> {
           backgroundColor: ShuttleTheme.surfaceContainerLowest,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-            side: const BorderSide(color: ShuttleTheme.neonYellow, width: 1.5),
+            side: BorderSide(color: ShuttleTheme.neonYellow, width: 1.5),
           ),
           title: Row(
             children: [
-              const Icon(Icons.celebration, color: ShuttleTheme.neonYellow),
+              Icon(Icons.celebration, color: ShuttleTheme.neonYellow),
               const SizedBox(width: 8),
               Text(
                 'WELCOME!',
@@ -4767,7 +5067,7 @@ class _MainViewState extends State<MainView> {
           content: Text(
             'Welcome to the Play Play Lah Application!\n\n'
             'You have successfully accepted the invitation and been added as a Member of the club.',
-            style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+            style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
           ),
           actions: [
             TextButton(
@@ -4874,6 +5174,63 @@ class _MainViewState extends State<MainView> {
       return now.day == day && now.month == monthNum && now.year == now.year;
     } catch (_) {
       return false;
+    }
+  }
+
+  DateTime _getSessionDateTime(BadmintonSession session) {
+    try {
+      final now = DateTime.now();
+      final datePart = session.date.split(',').first.trim().toLowerCase();
+      final parts = datePart.split(RegExp(r'\s+'));
+      if (parts.length < 2) return DateTime(1970);
+      
+      final monthStr = parts[0];
+      final dayStr = parts[1];
+      final day = int.tryParse(dayStr);
+      if (day == null) return DateTime(1970);
+      
+      int? monthNum;
+      final months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+      for (int i = 0; i < months.length; i++) {
+        if (monthStr.startsWith(months[i])) {
+          monthNum = i + 1;
+          break;
+        }
+      }
+      if (monthNum == null) return DateTime(1970);
+
+      int hour = 0;
+      int minute = 0;
+      if (session.time.isNotEmpty) {
+        try {
+          final timeParts = session.time.split(RegExp(r'\s*(?:-|to)\s*'));
+          final startPart = timeParts[0].trim().toLowerCase();
+          final amPm = startPart.contains('pm') ? 'pm' : (startPart.contains('am') ? 'am' : '');
+          final timeNumbers = startPart.replaceAll(RegExp(r'[^\d:]'), '');
+          final numParts = timeNumbers.split(':');
+          int parsedHour = int.parse(numParts[0]);
+          int parsedMinute = numParts.length > 1 ? int.parse(numParts[1]) : 0;
+          
+          if (amPm == 'pm' && parsedHour < 12) {
+            parsedHour += 12;
+          } else if (amPm == 'am' && parsedHour == 12) {
+            parsedHour = 0;
+          }
+          hour = parsedHour;
+          minute = parsedMinute;
+        } catch (_) {}
+      }
+      
+      int year = now.year;
+      if (now.month == 1 && monthNum == 12) {
+        year = now.year - 1;
+      } else if (now.month == 12 && monthNum == 1) {
+        year = now.year + 1;
+      }
+
+      return DateTime(year, monthNum, day, hour, minute);
+    } catch (_) {
+      return DateTime(1970);
     }
   }
 
@@ -4989,7 +5346,7 @@ class _MainViewState extends State<MainView> {
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('Could not open WhatsApp.'),
             backgroundColor: ShuttleTheme.neonPink,
           ),

@@ -1,44 +1,365 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+enum ShuttleThemeMode {
+  cyber,
+  dark,
+  plain,
+  contrast,
+}
+
 class ShuttleTheme {
+  static final ValueNotifier<ShuttleThemeMode> themeNotifier =
+      ValueNotifier<ShuttleThemeMode>(ShuttleThemeMode.cyber);
+
+  static ShuttleThemeMode get currentMode => themeNotifier.value;
+  static set currentMode(ShuttleThemeMode mode) => themeNotifier.value = mode;
+
   // Glow Color Palette (Inspired by Slay or Sashay poster)
-  static const Color neonPink = Color(0xFFFF1A75); // Neon Pink
-  static const Color neonTeal = Color(0xFF00E5FF); // Neon Teal/Cyan
-  static const Color neonYellow = Color(0xFFFFB700); // Neon Yellow/Orange
+  static Color get neonPink {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFFFF1A75);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF3B82F6); // Clean blue
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFD97706); // Amber
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFFFFFF00); // Stark Yellow
+    }
+  }
+
+  static Color get neonTeal {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF00E5FF);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF10B981); // Emerald green
+      case ShuttleThemeMode.plain:
+        return const Color(0xFF2563EB); // Royal blue
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFF00FFFF); // Stark Cyan
+    }
+  }
+
+  static Color get neonYellow {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFFFFB700);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFFF59E0B); // Amber
+      case ShuttleThemeMode.plain:
+        return const Color(0xFF059669); // Forest green
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFFFFFFFF); // Stark White
+    }
+  }
   
   // Theme Color System
-  static const Color primary = neonPink;
-  static const Color primaryContainer = neonTeal;
-  static const Color secondary = Color(0xFF94A3B8); // Cool Slate Text
-  static const Color secondaryContainer = Color(0xFF1E293B);
-  static const Color tertiary = neonYellow;
+  static Color get primary => neonPink;
+  static Color get primaryContainer {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return neonTeal;
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF1E293B);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFDBEAFE);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFF000000);
+    }
+  }
+
+  static Color get secondary {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF94A3B8);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF94A3B8);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFF4B5563);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFFFFFFFF);
+    }
+  }
+
+  static Color get secondaryContainer {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF1E293B);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF334155);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFF3F4F6);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFF000000);
+    }
+  }
+
+  static Color get tertiary => neonYellow;
   
   // Backgrounds (Translucent Glass / Deep Obsidian)
-  static const Color background = Color(0xFF06070C); // Pitch Black/Obsidian
-  static const Color surface = Color(0xFF0F111A); // Dark Card Base
-  static const Color surfaceBright = Color(0xFF161926);
-  static const Color surfaceDim = Color(0xFF08090E);
-  static const Color surfaceContainerLowest = Color(0xFF121420); // Glass card fill
-  static const Color surfaceContainerLow = Color(0xFF1B1E2E);
-  static const Color surfaceContainer = Color(0xFF24293F);
-  static const Color surfaceContainerHigh = Color(0xFF2D334F);
-  static const Color surfaceContainerHighest = Color(0xFF3B4366);
+  static Color get background {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF06070C);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF0F172A);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFF9FAFB);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFF000000);
+    }
+  }
+
+  static Color get surface {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF0F111A);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF1E293B);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFF000000);
+    }
+  }
+
+  static Color get surfaceBright {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF161926);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF334155);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFF3F4F6);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFF000000);
+    }
+  }
+
+  static Color get surfaceDim {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF08090E);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF0B0F19);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFE5E7EB);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFF000000);
+    }
+  }
+
+  static Color get surfaceContainerLowest {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF121420);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF1E293B);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFF000000);
+    }
+  }
+
+  static Color get surfaceContainerLow {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF1B1E2E);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF1E293B);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFF9FAFB);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFF000000);
+    }
+  }
+
+  static Color get surfaceContainer {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF24293F);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF334155);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFF3F4F6);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFF000000);
+    }
+  }
+
+  static Color get surfaceContainerHigh {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF2D334F);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF475569);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFE5E7EB);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFF000000);
+    }
+  }
+
+  static Color get surfaceContainerHighest {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF3B4366);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF64748B);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFD1D5DB);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFF000000);
+    }
+  }
 
   // On-Colors
-  static const Color onPrimary = Color(0xFFFFFFFF);
-  static const Color onPrimaryContainer = Color(0xFF06070C);
-  static const Color onSecondary = Color(0xFF06070C);
-  static const Color onSecondaryContainer = Color(0xFFF1F5F9);
-  static const Color onTertiary = Color(0xFF06070C);
-  static const Color onBackground = Color(0xFFF8FAFC); // Crisp off-white
-  static const Color onSurface = Color(0xFFF8FAFC);
-  static const Color onSurfaceVariant = Color(0xFF94A3B8);
-  static const Color onSecondaryFixed = Color(0xFFF8FAFC);
+  static Color get onPrimary {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFF000000);
+    }
+  }
+
+  static Color get onPrimaryContainer {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF06070C);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFFF1F5F9);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFF1E3A8A);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFFFFFFFF);
+    }
+  }
+
+  static Color get onSecondary {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF06070C);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFF000000);
+    }
+  }
+
+  static Color get onSecondaryContainer {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFFF1F5F9);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFFF1F5F9);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFF111827);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFFFFFFFF);
+    }
+  }
+
+  static Color get onTertiary {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF06070C);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF0F172A);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFF000000);
+    }
+  }
+
+  static Color get onBackground {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFFF8FAFC);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFFF8FAFC);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFF111827);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFFFFFFFF);
+    }
+  }
+
+  static Color get onSurface {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFFF8FAFC);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFFF8FAFC);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFF111827);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFFFFFFFF);
+    }
+  }
+
+  static Color get onSurfaceVariant {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF94A3B8);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF94A3B8);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFF4B5563);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFFFFFFFF);
+    }
+  }
+
+  static Color get onSecondaryFixed {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFFF8FAFC);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFFF8FAFC);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFF111827);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFFFFFFFF);
+    }
+  }
 
   // Borders & Glow Accents
-  static const Color outline = Color(0xFF334155); // Muted Dark Border
-  static const Color outlineVariant = Color(0x3300E5FF); // Cyber Teal faint border
+  static Color get outline {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0xFF334155);
+      case ShuttleThemeMode.dark:
+        return const Color(0xFF475569);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFD1D5DB);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFFFFFFFF);
+    }
+  }
+
+  static Color get outlineVariant {
+    switch (currentMode) {
+      case ShuttleThemeMode.cyber:
+        return const Color(0x3300E5FF);
+      case ShuttleThemeMode.dark:
+        return const Color(0x333B82F6);
+      case ShuttleThemeMode.plain:
+        return const Color(0xFFE5E7EB);
+      case ShuttleThemeMode.contrast:
+        return const Color(0xFFFFFFFF);
+    }
+  }
 
   // Spacing Units
   static const double baseSpacing = 4.0;
@@ -120,21 +441,22 @@ class ShuttleTheme {
 
   // Theme definition
   static ThemeData get lightThemeData {
+    final bool isPlain = currentMode == ShuttleThemeMode.plain;
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark, // Crucial for dark glassmorphism
-      colorScheme: const ColorScheme.dark(
+      brightness: isPlain ? Brightness.light : Brightness.dark,
+      colorScheme: ColorScheme(
+        brightness: isPlain ? Brightness.light : Brightness.dark,
         primary: primary,
-        primaryContainer: primaryContainer,
-        secondary: secondary,
-        secondaryContainer: secondaryContainer,
-        tertiary: tertiary,
-        background: background,
-        surface: surface,
         onPrimary: onPrimary,
+        secondary: secondary,
         onSecondary: onSecondary,
+        error: Colors.red,
+        onError: Colors.white,
+        surface: surface,
         onSurface: onSurface,
-        onBackground: onBackground,
+        primaryContainer: primaryContainer,
+        secondaryContainer: secondaryContainer,
         outline: outline,
         outlineVariant: outlineVariant,
       ),

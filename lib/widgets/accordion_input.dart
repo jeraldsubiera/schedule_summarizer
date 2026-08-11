@@ -14,13 +14,13 @@ class AccordionInput extends StatefulWidget {
   final bool isLoggedIn;
 
   const AccordionInput({
-    Key? key,
+    super.key,
     required this.onProcess,
     this.onClear,
     this.initialText = '',
     this.initialRemember = false,
     this.isLoggedIn = false,
-  }) : super(key: key);
+  });
 
   @override
   State<AccordionInput> createState() => _AccordionInputState();
@@ -95,7 +95,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
         SnackBar(
           content: Text(
             'Schedule text copied to clipboard!',
-            style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+            style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
           ),
           backgroundColor: ShuttleTheme.neonTeal,
           duration: const Duration(seconds: 2),
@@ -121,7 +121,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
         SnackBar(
           content: Text(
             'Please paste a schedule first!',
-            style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+            style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
           ),
           backgroundColor: ShuttleTheme.neonPink,
           duration: const Duration(seconds: 2),
@@ -138,11 +138,11 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
           surfaceTintColor: ShuttleTheme.surfaceContainerLowest,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-            side: const BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+            side: BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
           ),
           title: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.visibility_outlined,
                 color: ShuttleTheme.neonPink,
                 size: 24,
@@ -183,7 +183,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                   Navigator.pop(context);
                   _shareSchedule();
                 },
-                icon: const Icon(
+                icon: Icon(
                   Icons.share_outlined,
                   color: ShuttleTheme.neonYellow,
                   size: 16,
@@ -195,7 +195,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
               ),
             TextButton.icon(
               onPressed: () => Navigator.pop(context),
-              icon: const Icon(
+              icon: Icon(
                 Icons.close,
                 color: ShuttleTheme.neonTeal,
                 size: 16,
@@ -219,7 +219,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
         SnackBar(
           content: Text(
             'Please paste a schedule first!',
-            style: ShuttleTheme.bodyMd.copyWith(color: Colors.white),
+            style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
           ),
           backgroundColor: ShuttleTheme.neonPink,
           duration: const Duration(seconds: 2),
@@ -271,13 +271,13 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
         borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
         border: Border.all(
           color: _isExpanded 
-              ? ShuttleTheme.neonPink.withOpacity(0.8) 
-              : ShuttleTheme.neonPink.withOpacity(0.2), 
+              ? ShuttleTheme.neonPink.withValues(alpha: 0.8) 
+              : ShuttleTheme.neonPink.withValues(alpha: 0.2), 
           width: 1.2,
         ),
         boxShadow: _isExpanded ? [
           BoxShadow(
-            color: ShuttleTheme.neonPink.withOpacity(0.1),
+            color: ShuttleTheme.neonPink.withValues(alpha: 0.1),
             blurRadius: 16,
             spreadRadius: 1,
           )
@@ -299,7 +299,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.content_paste_outlined,
                         color: ShuttleTheme.neonPink,
                         size: 24,
@@ -316,7 +316,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                   ),
                   RotationTransition(
                     turns: _chevronRotation,
-                    child: const Icon(
+                    child: Icon(
                       Icons.expand_more,
                       color: ShuttleTheme.neonTeal,
                       size: 24,
@@ -352,17 +352,17 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                     style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
                     decoration: InputDecoration(
                       hintText: 'Paste your raw schedule here...',
-                      hintStyle: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onSurfaceVariant.withOpacity(0.5)),
+                      hintStyle: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onSurfaceVariant.withValues(alpha: 0.5)),
                       filled: true,
                       fillColor: ShuttleTheme.surfaceContainerLow,
                       contentPadding: const EdgeInsets.all(ShuttleTheme.md),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-                        borderSide: BorderSide(color: ShuttleTheme.neonPink.withOpacity(0.2), width: 1.0),
+                        borderSide: BorderSide(color: ShuttleTheme.neonPink.withValues(alpha: 0.2), width: 1.0),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-                        borderSide: const BorderSide(color: ShuttleTheme.neonTeal, width: 1.5),
+                        borderSide: BorderSide(color: ShuttleTheme.neonTeal, width: 1.5),
                       ),
                     ),
                   ),
@@ -374,7 +374,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                       Expanded(
                         child: TextButton.icon(
                           onPressed: _showPreviewDialog,
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.visibility_outlined,
                             color: ShuttleTheme.neonPink,
                             size: 18,
@@ -390,7 +390,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                             minimumSize: Size.zero,
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            side: BorderSide(color: ShuttleTheme.neonPink.withOpacity(0.3)),
+                            side: BorderSide(color: ShuttleTheme.neonPink.withValues(alpha: 0.3)),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
                             ),
@@ -405,7 +405,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                             onPressed: _shareSchedule,
                             icon: const Icon(
                               Icons.share_outlined,
-                              color: const Color(0xFF25D366),
+                              color: Color(0xFF25D366),
                               size: 18,
                             ),
                             label: Text(
@@ -419,7 +419,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                               minimumSize: Size.zero,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              side: BorderSide(color: const Color(0xFF25D366).withOpacity(0.3)),
+                              side: BorderSide(color: const Color(0xFF25D366).withValues(alpha: 0.3)),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
                               ),
@@ -437,7 +437,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                         Expanded(
                           child: TextButton.icon(
                             onPressed: _copyScheduleToClipboard,
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.copy_outlined,
                               color: ShuttleTheme.neonYellow,
                               size: 18,
@@ -453,7 +453,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                               minimumSize: Size.zero,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              side: BorderSide(color: ShuttleTheme.neonYellow.withOpacity(0.3)),
+                              side: BorderSide(color: ShuttleTheme.neonYellow.withValues(alpha: 0.3)),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
                               ),
@@ -466,7 +466,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                       Expanded(
                         child: TextButton.icon(
                           onPressed: _clearSchedule,
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.delete_sweep_outlined,
                             color: ShuttleTheme.neonTeal,
                             size: 18,
@@ -482,7 +482,7 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                             minimumSize: Size.zero,
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            side: BorderSide(color: ShuttleTheme.neonTeal.withOpacity(0.3)),
+                            side: BorderSide(color: ShuttleTheme.neonTeal.withValues(alpha: 0.3)),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
                             ),

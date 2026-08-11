@@ -16,9 +16,12 @@ class ScheduleCard extends StatefulWidget {
   final Function(String nickname, String number, BadmintonSession session)? onWhatsAppReminderPressed;
   final ValueChanged<BadmintonSession>? onReleasePressed;
   final ValueChanged<BadmintonSession>? onEditPressed;
+  final bool isStoredOnFirestore;
+  final VoidCallback? onAddSchedulePressed;
+  final VoidCallback? onToggleStatusPressed;
 
   const ScheduleCard({
-    Key? key,
+    super.key,
     required this.session,
     this.searchQuery = '',
     this.onAddPendingPlayer,
@@ -31,7 +34,10 @@ class ScheduleCard extends StatefulWidget {
     this.onWhatsAppReminderPressed,
     this.onReleasePressed,
     this.onEditPressed,
-  }) : super(key: key);
+    this.isStoredOnFirestore = false,
+    this.onAddSchedulePressed,
+    this.onToggleStatusPressed,
+  });
 
   @override
   State<ScheduleCard> createState() => _ScheduleCardState();
@@ -57,7 +63,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('Could not open WhatsApp.'),
             backgroundColor: ShuttleTheme.neonPink,
           ),
@@ -87,8 +93,8 @@ class _ScheduleCardState extends State<ScheduleCard> {
 
     // Glowing border color depending on hover state
     final borderColor = _isHovered 
-        ? ShuttleTheme.neonTeal.withOpacity(0.8) 
-        : ShuttleTheme.neonPink.withOpacity(0.2);
+        ? ShuttleTheme.neonTeal.withValues(alpha: 0.8) 
+        : ShuttleTheme.neonPink.withValues(alpha: 0.2);
 
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
@@ -101,7 +107,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
           border: Border.all(color: borderColor, width: 1.2),
           boxShadow: _isHovered ? [
             BoxShadow(
-              color: ShuttleTheme.neonTeal.withOpacity(0.15),
+              color: ShuttleTheme.neonTeal.withValues(alpha: 0.15),
               blurRadius: 12,
               spreadRadius: 1,
             )
@@ -156,7 +162,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                     widget.onEditPressed!(session);
                                   }
                                 },
-                                child: const Icon(
+                                child: Icon(
                                   Icons.edit,
                                   size: 16,
                                   color: ShuttleTheme.neonTeal,
@@ -170,7 +176,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                         // Time row
                         Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.schedule_outlined,
                               size: 16,
                               color: ShuttleTheme.neonYellow,
@@ -179,7 +185,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                             Text(
                               session.time,
                               style: ShuttleTheme.bodyMd.copyWith(
-                                color: ShuttleTheme.onBackground.withOpacity(0.9),
+                                color: ShuttleTheme.onBackground.withValues(alpha: 0.9),
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -190,7 +196,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                         // Location row
                         Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.location_on_outlined,
                               size: 16,
                               color: ShuttleTheme.neonTeal,
@@ -203,10 +209,8 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                 color: ShuttleTheme.neonTeal,
                                 fontWeight: FontWeight.bold,
                               ),
-                              highlightStyle: ShuttleTheme.bodyMd.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                backgroundColor: ShuttleTheme.neonYellow.withOpacity(0.3),
+                              highlightStyle: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold,
+                                backgroundColor: ShuttleTheme.neonYellow.withValues(alpha: 0.3),
                               ),
                             ),
                           ],
@@ -215,7 +219,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                           const SizedBox(height: 6),
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.attach_money,
                                 size: 16,
                                 color: ShuttleTheme.neonYellow,
@@ -269,15 +273,15 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                         color: isEmpty
                                             ? Colors.transparent
                                             : (hasMatch
-                                                ? ShuttleTheme.neonPink.withOpacity(0.2)
+                                                ? ShuttleTheme.neonPink.withValues(alpha: 0.2)
                                                 : ShuttleTheme.surfaceContainerLow),
                                         borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
                                         border: Border.all(
                                           color: isEmpty
-                                              ? ShuttleTheme.outline.withOpacity(0.2)
+                                              ? ShuttleTheme.outline.withValues(alpha: 0.2)
                                               : (hasMatch
-                                                  ? ShuttleTheme.neonPink.withOpacity(0.8)
-                                                  : ShuttleTheme.outline.withOpacity(0.4)),
+                                                  ? ShuttleTheme.neonPink.withValues(alpha: 0.8)
+                                                  : ShuttleTheme.outline.withValues(alpha: 0.4)),
                                           width: 1.0,
                                         ),
                                       ),
@@ -289,7 +293,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                             style: ShuttleTheme.bodyMd.copyWith(
                                               fontWeight: FontWeight.bold,
                                               color: isEmpty
-                                                  ? ShuttleTheme.onBackground.withOpacity(0.3)
+                                                  ? ShuttleTheme.onBackground.withValues(alpha: 0.3)
                                                   : (hasMatch ? Colors.white : ShuttleTheme.neonYellow),
                                             ),
                                           ),
@@ -318,7 +322,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                             const SizedBox(width: 8),
                                             GestureDetector(
                                               onTap: () => _confirmDeletePlayer(context, player, false),
-                                              child: const Icon(
+                                              child: Icon(
                                                 Icons.close,
                                                 size: 14,
                                                 color: ShuttleTheme.neonPink,
@@ -340,7 +344,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                             Text(
                               'PENDING ROSTER',
                               style: ShuttleTheme.bodyMd.copyWith(
-                                color: ShuttleTheme.onBackground.withOpacity(0.4),
+                                color: ShuttleTheme.onBackground.withValues(alpha: 0.4),
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -368,13 +372,13 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                     ),
                                     decoration: BoxDecoration(
                                       color: hasMatch
-                                          ? ShuttleTheme.neonPink.withOpacity(0.2)
-                                          : ShuttleTheme.surfaceContainerLow.withOpacity(0.5),
+                                          ? ShuttleTheme.neonPink.withValues(alpha: 0.2)
+                                          : ShuttleTheme.surfaceContainerLow.withValues(alpha: 0.5),
                                       borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
                                       border: Border.all(
                                         color: hasMatch
-                                            ? ShuttleTheme.neonPink.withOpacity(0.8)
-                                            : ShuttleTheme.outline.withOpacity(0.2),
+                                            ? ShuttleTheme.neonPink.withValues(alpha: 0.8)
+                                            : ShuttleTheme.outline.withValues(alpha: 0.2),
                                         width: 1.0,
                                       ),
                                     ),
@@ -387,7 +391,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                             fontWeight: FontWeight.bold,
                                             color: hasMatch 
                                                 ? Colors.white 
-                                                : ShuttleTheme.onBackground.withOpacity(0.5),
+                                                : ShuttleTheme.onBackground.withValues(alpha: 0.5),
                                           ),
                                         ),
                                         if (waNumber != null && waNumber.isNotEmpty) ...[
@@ -415,7 +419,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                           const SizedBox(width: 8),
                                           GestureDetector(
                                             onTap: () => _confirmDeletePlayer(context, player, true),
-                                            child: const Icon(
+                                            child: Icon(
                                               Icons.close,
                                               size: 14,
                                               color: ShuttleTheme.neonPink,
@@ -443,7 +447,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                         color: Colors.transparent,
                                         borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
                                         border: Border.all(
-                                          color: ShuttleTheme.outline.withOpacity(0.2),
+                                          color: ShuttleTheme.outline.withValues(alpha: 0.2),
                                           width: 1.0,
                                         ),
                                       ),
@@ -454,7 +458,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                             '${session.pendingPlayers.length + 1}. (Open)',
                                             style: ShuttleTheme.bodyMd.copyWith(
                                               fontWeight: FontWeight.bold,
-                                              color: ShuttleTheme.onBackground.withOpacity(0.3),
+                                              color: ShuttleTheme.onBackground.withValues(alpha: 0.3),
                                             ),
                                           ),
                                         ],
@@ -485,7 +489,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                             borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
                             boxShadow: [
                               BoxShadow(
-                                color: badgeColor.withOpacity(0.3),
+                                color: badgeColor.withValues(alpha: 0.3),
                                 blurRadius: 6,
                                 offset: const Offset(0, 2),
                               )
@@ -503,7 +507,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                               color: badgeTextColor,
                               fontSize: 9,
                               fontWeight: FontWeight.w900,
-                              backgroundColor: badgeTextColor.withOpacity(0.25),
+                              backgroundColor: badgeTextColor.withValues(alpha: 0.25),
                               decoration: TextDecoration.underline,
                             ),
                           ),
@@ -515,10 +519,10 @@ class _ScheduleCardState extends State<ScheduleCard> {
                             vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color: ShuttleTheme.neonTeal.withOpacity(0.15),
+                            color: ShuttleTheme.neonTeal.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
                             border: Border.all(
-                              color: ShuttleTheme.neonTeal.withOpacity(0.6),
+                              color: ShuttleTheme.neonTeal.withValues(alpha: 0.6),
                               width: 1.0,
                             ),
                           ),
@@ -532,57 +536,63 @@ class _ScheduleCardState extends State<ScheduleCard> {
                           ),
                         ),
                         if (widget.isAdmin) ...[
-                          const SizedBox(height: 8),
-                          Container(
-                            alignment: Alignment.center,
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            decoration: BoxDecoration(
-                              color: session.status == 'draft'
-                                  ? ShuttleTheme.neonYellow.withOpacity(0.15)
-                                  : ShuttleTheme.neonTeal.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                              border: Border.all(
-                                color: session.status == 'draft'
-                                    ? ShuttleTheme.neonYellow.withOpacity(0.6)
-                                    : ShuttleTheme.neonTeal.withOpacity(0.6),
-                                width: 1.0,
-                              ),
-                            ),
-                            child: Text(
-                              session.status.toUpperCase(),
-                              style: ShuttleTheme.labelCaps.copyWith(
-                                color: session.status == 'draft'
-                                    ? ShuttleTheme.neonYellow
-                                    : ShuttleTheme.neonTeal,
-                                fontSize: 8,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                          if (session.status == 'draft') ...[
+                          if (widget.isAdmin && !widget.isStoredOnFirestore && session.firestoreId == null) ...[
                             const SizedBox(height: 6),
                             ElevatedButton(
-                              onPressed: widget.onReleasePressed != null
-                                  ? () => widget.onReleasePressed!(session)
-                                  : null,
+                              onPressed: widget.onAddSchedulePressed,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: ShuttleTheme.neonTeal,
+                                backgroundColor: ShuttleTheme.neonYellow,
                                 foregroundColor: Colors.black,
-                                padding: const EdgeInsets.symmetric(vertical: 6),
-                                minimumSize: Size.zero,
+                                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+                                minimumSize: const Size(130, 32),
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
                                 ),
                               ),
                               child: Text(
-                                'RELEASE',
+                                'SAVE SCHEDULE',
                                 style: ShuttleTheme.labelCaps.copyWith(
                                   color: Colors.black,
                                   fontSize: 8,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
+                            ),
+                          ],
+                          if (widget.isAdmin) ...[
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'RELEASED',
+                                  style: ShuttleTheme.labelCaps.copyWith(
+                                    color: session.status == 'released'
+                                        ? ShuttleTheme.neonTeal
+                                        : ShuttleTheme.onBackground.withValues(alpha: 0.5),
+                                    fontSize: 8,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                SizedBox(
+                                  height: 20,
+                                  child: Transform.scale(
+                                    scale: 0.75,
+                                    child: Switch(
+                                      value: session.status == 'released',
+                                      onChanged: widget.onToggleStatusPressed != null
+                                          ? (_) => widget.onToggleStatusPressed!()
+                                          : null,
+                                      activeColor: ShuttleTheme.neonTeal,
+                                      activeTrackColor: ShuttleTheme.neonTeal.withValues(alpha: 0.3),
+                                      inactiveThumbColor: Colors.grey,
+                                      inactiveTrackColor: Colors.grey.withValues(alpha: 0.3),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ],
@@ -595,14 +605,14 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                 Icon(
                                   Icons.info_outline,
                                   size: 12,
-                                  color: ShuttleTheme.onBackground.withOpacity(0.4),
+                                  color: ShuttleTheme.onBackground.withValues(alpha: 0.4),
                                 ),
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
                                     'To join the roster, tap any (Open) slot.',
                                     style: ShuttleTheme.bodySm.copyWith(
-                                      color: ShuttleTheme.onBackground.withOpacity(0.5),
+                                      color: ShuttleTheme.onBackground.withValues(alpha: 0.5),
                                       fontSize: 10,
                                       fontStyle: FontStyle.italic,
                                     ),
@@ -636,7 +646,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
           backgroundColor: ShuttleTheme.surfaceContainerLow,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-            side: const BorderSide(color: ShuttleTheme.neonYellow, width: 1.0),
+            side: BorderSide(color: ShuttleTheme.neonYellow, width: 1.0),
           ),
           title: Text(
             'Add Roster Player (Slot ${selectedIndex + 1})',
@@ -648,11 +658,11 @@ class _ScheduleCardState extends State<ScheduleCard> {
             style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
             decoration: InputDecoration(
               hintText: 'Enter player name',
-              hintStyle: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.3)),
-              enabledBorder: const UnderlineInputBorder(
+              hintStyle: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.3)),
+              enabledBorder: UnderlineInputBorder(
                 borderSide: BorderSide(color: ShuttleTheme.outline),
               ),
-              focusedBorder: const UnderlineInputBorder(
+              focusedBorder: UnderlineInputBorder(
                 borderSide: BorderSide(color: ShuttleTheme.neonYellow),
               ),
             ),
@@ -662,7 +672,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
               onPressed: () => Navigator.pop(ctx),
               child: Text(
                 'CANCEL',
-                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.6)),
+                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.6)),
               ),
             ),
             TextButton(
@@ -695,7 +705,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
           backgroundColor: ShuttleTheme.surfaceContainerLow,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
-            side: const BorderSide(color: ShuttleTheme.neonYellow, width: 1.0),
+            side: BorderSide(color: ShuttleTheme.neonYellow, width: 1.0),
           ),
           title: Text(
             'Add Pending Player',
@@ -707,11 +717,11 @@ class _ScheduleCardState extends State<ScheduleCard> {
             style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
             decoration: InputDecoration(
               hintText: 'Enter name (e.g. Robin)',
-              hintStyle: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.3)),
-              enabledBorder: const UnderlineInputBorder(
+              hintStyle: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.3)),
+              enabledBorder: UnderlineInputBorder(
                 borderSide: BorderSide(color: ShuttleTheme.outline),
               ),
-              focusedBorder: const UnderlineInputBorder(
+              focusedBorder: UnderlineInputBorder(
                 borderSide: BorderSide(color: ShuttleTheme.neonYellow),
               ),
             ),
@@ -721,7 +731,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
               onPressed: () => Navigator.pop(context),
               child: Text(
                 'CANCEL',
-                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.6)),
+                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.6)),
               ),
             ),
             TextButton(
@@ -753,7 +763,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
           backgroundColor: ShuttleTheme.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
-            side: const BorderSide(color: ShuttleTheme.neonPink, width: 1),
+            side: BorderSide(color: ShuttleTheme.neonPink, width: 1),
           ),
           title: Text(
             'Remove Player',
@@ -768,7 +778,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
               onPressed: () => Navigator.of(ctx).pop(),
               child: Text(
                 'CANCEL',
-                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.5)),
+                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
               ),
             ),
             ElevatedButton(
@@ -786,7 +796,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
               ),
               child: Text(
                 'REMOVE',
-                style: ShuttleTheme.labelCaps.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                style: ShuttleTheme.labelCaps.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold),
               ),
             ),
           ],
