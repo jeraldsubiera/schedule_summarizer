@@ -11,10 +11,14 @@ import '../theme.dart';
 import '../widgets/accordion_input.dart';
 import '../widgets/search_autocomplete.dart';
 import '../widgets/schedule_card.dart';
+import '../widgets/platform_image.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/manage_players_view.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../helpers/google_sso.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:image/image.dart' as img;
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 class MainView extends StatefulWidget {
@@ -90,7 +94,7 @@ class _MainViewState extends State<MainView> {
 
   static const String _googleClientId = String.fromEnvironment(
     'GOOGLE_CLIENT_ID',
-    defaultValue: '852853245459-xxxxxxxxxxxxxxx.apps.googleusercontent.com',
+    defaultValue: '17735781926-2ret17cfqtret021ucf1kvsu9ihsnpol.apps.googleusercontent.com',
   );
 
   static const String _firebaseApiKey = 'AIzaSyByJGZFUWTFERkx7lwd5mCGyo87kQGXx-M';
@@ -1438,9 +1442,19 @@ class _MainViewState extends State<MainView> {
           'label': 'Manage Club',
           'icon': Icons.admin_panel_settings_outlined,
         },
+        {
+          'index': 3,
+          'label': 'Payments',
+          'icon': Icons.receipt_long_outlined,
+        },
       ] else ...[
         {
           'index': 1,
+          'label': 'Payments',
+          'icon': Icons.receipt_long_outlined,
+        },
+        {
+          'index': 2,
           'label': 'Info',
           'icon': Icons.help_outline_outlined,
         },
@@ -1830,6 +1844,8 @@ class _MainViewState extends State<MainView> {
             onSessionExpired: _forceLogoutDeletedUser,
             clubId: _clubId,
           );
+        case 3:
+          return _buildPaymentsTab();
         default:
           return _buildScheduleTab();
       }
@@ -1838,6 +1854,8 @@ class _MainViewState extends State<MainView> {
         case 0:
           return _buildScheduleTab();
         case 1:
+          return _buildPaymentsTab();
+        case 2:
           return _buildInfoTab();
         default:
           return _buildScheduleTab();
@@ -2193,6 +2211,655 @@ class _MainViewState extends State<MainView> {
     );
   }
 
+  Widget _buildPaymentsTab() {
+    if (_userRole == 'Admin') {
+      return _buildAdminPaymentReport();
+    } else {
+      return _buildPlayerPaymentHistory();
+    }
+  }
+
+class PaymentHistoryEntry {
+  final BadmintonSession session;
+  final String player;
+  final String status;
+  final String? receiptUrl;
+  final String remarks;
+  final String? paidBy;
+  final int updatedAt;
+
+  PaymentHistoryEntry({
+    required this.session,
+    required this.player,
+    required this.status,
+    this.receiptUrl,
+    required this.remarks,
+    this.paidBy,
+    required this.updatedAt,
+  });
+}
+
+  Widget _buildPlayerPaymentHistory() {
+    final String userNickLower = _userNickname.trim().toLowerCase();
+    final String loggedInUserLower = (_loggedInUser ?? '').trim().toLowerCase();
+
+    final List<PaymentHistoryEntry> historyEntries = [];
+
+    for (var session in _sessions) {
+      if (session.price == null || session.price! <= 0) continue;
+
+      // 1. Gather existing payment records for this user or paid by this user
+      session.payments.forEach((pKey, pVal) {
+        final paymentRecord = pVal as Map<String, dynamic>?;
+        if (paymentRecord == null) return;
+
+        final status = paymentRecord['status'] as String? ?? 'unpaid';
+        final receiptUrl = paymentRecord['receiptUrl'] as String?;
+        final remarks = paymentRecord['remarks'] as String? ?? '';
+        final paidBy = paymentRecord['paidBy'] as String?;
+        final updatedAt = paymentRecord['updatedAt'] as int? ?? 0;
+
+        final isRosterUser = pKey.trim().toLowerCase() == userNickLower ||
+            (loggedInUserLower.isNotEmpty && pKey.trim().toLowerCase() == loggedInUserLower);
+
+        final isPayerUser = paidBy != null &&
+            (paidBy.trim().toLowerCase() == userNickLower ||
+                (loggedInUserLower.isNotEmpty && paidBy.trim().toLowerCase() == loggedInUserLower));
+
+        if (isRosterUser || isPayerUser) {
+          historyEntries.add(PaymentHistoryEntry(
+            session: session,
+            player: pKey,
+            status: status,
+            receiptUrl: receiptUrl,
+            remarks: remarks,
+            paidBy: paidBy,
+            updatedAt: updatedAt,
+          ));
+        }
+      });
+
+      // 2. Gather unpaid entries if the current user is on the roster but hasn't initiated payment yet
+      final userRosterNames = <String>{};
+      for (var p in session.players) {
+        final pTrim = p.trim();
+        if (pTrim.isNotEmpty &&
+            (pTrim.toLowerCase() == userNickLower ||
+                (loggedInUserLower.isNotEmpty && pTrim.toLowerCase() == loggedInUserLower))) {
+          userRosterNames.add(pTrim);
+        }
+      }
+      for (var p in session.pendingPlayers) {
+        final pTrim = p.trim();
+        if (pTrim.isNotEmpty &&
+            (pTrim.toLowerCase() == userNickLower ||
+                (loggedInUserLower.isNotEmpty && pTrim.toLowerCase() == loggedInUserLower))) {
+          userRosterNames.add(pTrim);
+        }
+      }
+
+      for (var userRosterName in userRosterNames) {
+        final rKey = userRosterName.toLowerCase();
+        if (!session.payments.containsKey(rKey)) {
+          historyEntries.add(PaymentHistoryEntry(
+            session: session,
+            player: userRosterName,
+            status: 'unpaid',
+            remarks: '',
+            updatedAt: 0,
+          ));
+        }
+      }
+    }
+
+    // Sort entries: most recent date/time first
+    historyEntries.sort((a, b) {
+      int dateCmp = b.session.date.compareTo(a.session.date);
+      if (dateCmp != 0) return dateCmp;
+      return b.session.time.compareTo(a.session.time);
+    });
+
+    return ListView(
+      padding: const EdgeInsets.all(ShuttleTheme.marginMobile),
+      children: [
+        Text(
+          'PAYMENT HISTORY',
+          style: ShuttleTheme.headlineMd.copyWith(
+            color: ShuttleTheme.neonPink,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Track your payments for all club schedules.',
+          style: ShuttleTheme.bodyMd.copyWith(
+            color: ShuttleTheme.onBackground.withValues(alpha: 0.6),
+          ),
+        ),
+        const SizedBox(height: 20),
+        if (historyEntries.isEmpty)
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 48.0),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.payment_outlined, size: 64, color: ShuttleTheme.outline),
+                  const SizedBox(height: 16),
+                  Text(
+                    'No sessions with payment requirements found.',
+                    style: ShuttleTheme.bodyMd.copyWith(
+                      color: ShuttleTheme.onBackground.withValues(alpha: 0.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          ...historyEntries.map((entry) {
+            Color statusColor = ShuttleTheme.neonPink;
+            IconData statusIcon = Icons.error_outline;
+            if (entry.status == 'paid') {
+              statusColor = ShuttleTheme.neonTeal;
+              statusIcon = Icons.check_circle_outline;
+            } else if (entry.status == 'pending') {
+              statusColor = ShuttleTheme.neonYellow;
+              statusIcon = Icons.hourglass_empty;
+            }
+
+            final isSelf = entry.player.trim().toLowerCase() == userNickLower ||
+                (loggedInUserLower.isNotEmpty && entry.player.trim().toLowerCase() == loggedInUserLower);
+
+            final subtitleParts = <String>[];
+            if (isSelf) {
+              subtitleParts.add('For: Self (${entry.player})');
+              if (entry.paidBy != null && entry.paidBy!.isNotEmpty && entry.paidBy!.toLowerCase() != userNickLower && entry.paidBy!.toLowerCase() != loggedInUserLower) {
+                subtitleParts.add('Paid by: ${entry.paidBy}');
+              }
+            } else {
+              subtitleParts.add('Paid for: ${entry.player}');
+            }
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: ShuttleTheme.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                border: Border.all(
+                  color: statusColor.withValues(alpha: 0.3),
+                  width: 1.2,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          entry.session.date.toUpperCase(),
+                          style: ShuttleTheme.headlineSm.copyWith(
+                            color: ShuttleTheme.onBackground,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${entry.session.time} @ ${entry.session.location}',
+                          style: ShuttleTheme.bodyMd.copyWith(
+                            color: ShuttleTheme.onBackground.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          subtitleParts.join(' • '),
+                          style: ShuttleTheme.bodyMd.copyWith(
+                            color: ShuttleTheme.onBackground.withValues(alpha: 0.5),
+                            fontSize: 12,
+                          ),
+                        ),
+                        if (entry.remarks.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Remarks: "${entry.remarks}"',
+                            style: ShuttleTheme.bodyMd.copyWith(
+                              color: ShuttleTheme.neonYellow,
+                              fontSize: 12,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Text(
+                              'Fee: ${entry.session.currency} ${entry.session.price?.toStringAsFixed(2)}',
+                              style: ShuttleTheme.bodyMd.copyWith(
+                                color: ShuttleTheme.neonYellow,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: statusColor.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                border: Border.all(color: statusColor.withValues(alpha: 0.5), width: 0.8),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(statusIcon, size: 10, color: statusColor),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    entry.status.toUpperCase(),
+                                    style: ShuttleTheme.labelCaps.copyWith(
+                                      color: statusColor,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  if (entry.status == 'unpaid')
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: ShuttleTheme.neonPink,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      ),
+                      onPressed: () => _handleUploadReceipt(entry.session, [entry.player], ''),
+                      icon: const Icon(Icons.upload, size: 16),
+                      label: const Text('PAY', style: TextStyle(fontWeight: FontWeight.bold)),
+                    )
+                  else if (entry.receiptUrl != null && entry.receiptUrl!.isNotEmpty)
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: ShuttleTheme.neonTeal,
+                        side: BorderSide(color: ShuttleTheme.neonTeal),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                      onPressed: () {
+                        showDialog(
+                          context: context,
+                          builder: (context) => AlertDialog(
+                            backgroundColor: ShuttleTheme.surfaceContainerLowest,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+                              side: BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+                            ),
+                            title: Text('UPLOADED RECEIPT', style: TextStyle(color: ShuttleTheme.neonPink, fontWeight: FontWeight.bold)),
+                            content: SizedBox(
+                              width: 300,
+                              height: 300,
+                              child: buildPlatformImage(entry.receiptUrl!),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.of(context).pop(),
+                                child: const Text('CLOSE'),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.receipt_long, size: 16),
+                      label: const Text('RECEIPT', style: TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                ],
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
+  Widget _buildAdminPaymentReport() {
+    final paidSessions = _sessions.where((session) => session.price != null && session.price! > 0).toList();
+
+    return ListView(
+      padding: const EdgeInsets.all(ShuttleTheme.marginMobile),
+      children: [
+        Text(
+          'CLUB PAYMENT REPORT',
+          style: ShuttleTheme.headlineMd.copyWith(
+            color: ShuttleTheme.neonPink,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Track and verify roster payments for all sessions.',
+          style: ShuttleTheme.bodyMd.copyWith(
+            color: ShuttleTheme.onBackground.withValues(alpha: 0.6),
+          ),
+        ),
+        const SizedBox(height: 20),
+        if (paidSessions.isEmpty)
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 48.0),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.analytics_outlined, size: 64, color: ShuttleTheme.outline),
+                  const SizedBox(height: 16),
+                  Text(
+                    'No sessions with payment requirements found.',
+                    style: ShuttleTheme.bodyMd.copyWith(
+                      color: ShuttleTheme.onBackground.withValues(alpha: 0.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          ...paidSessions.map((session) {
+            final activeRoster = [...session.players.where((p) => p.isNotEmpty), ...session.pendingPlayers];
+            
+            int paidCount = 0;
+            int pendingCount = 0;
+            int unpaidCount = 0;
+            
+            for (var p in activeRoster) {
+              final pKey = p.trim().toLowerCase();
+              final payment = session.payments[pKey] as Map<String, dynamic>?;
+              final status = payment?['status'] as String? ?? 'unpaid';
+              if (status == 'paid') {
+                paidCount++;
+              } else if (status == 'pending') {
+                pendingCount++;
+              } else {
+                unpaidCount++;
+              }
+            }
+
+            final double priceVal = session.price ?? 0.0;
+            final double collectedAmt = paidCount * priceVal;
+            final double pendingAmt = pendingCount * priceVal;
+            final double unpaidAmt = unpaidCount * priceVal;
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                color: ShuttleTheme.surfaceContainerLowest,
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                border: Border.all(
+                  color: ShuttleTheme.outline.withValues(alpha: 0.15),
+                  width: 1.2,
+                ),
+              ),
+              child: ExpansionTile(
+                backgroundColor: ShuttleTheme.surfaceContainerLowest,
+                collapsedBackgroundColor: ShuttleTheme.surfaceContainerLowest,
+                iconColor: ShuttleTheme.neonPink,
+                collapsedIconColor: ShuttleTheme.neonTeal,
+                title: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      session.date.toUpperCase(),
+                      style: ShuttleTheme.headlineSm.copyWith(
+                        color: ShuttleTheme.onBackground,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${session.time} @ ${session.location}',
+                      style: ShuttleTheme.bodyMd.copyWith(
+                        color: ShuttleTheme.onBackground.withValues(alpha: 0.6),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 8.0),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 6,
+                    children: [
+                      Text(
+                        'COLLECTED: ${session.currency} ${collectedAmt.toStringAsFixed(2)}',
+                        style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.neonTeal, fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        'PENDING: ${session.currency} ${pendingAmt.toStringAsFixed(2)}',
+                        style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.neonYellow, fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        'UNPAID: ${session.currency} ${unpaidAmt.toStringAsFixed(2)}',
+                        style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.neonPink, fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                ),
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    color: ShuttleTheme.surfaceContainerLow.withValues(alpha: 0.3),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'ROSTER PAYMENT DETAILS',
+                          style: ShuttleTheme.labelCaps.copyWith(
+                            color: ShuttleTheme.onBackground.withValues(alpha: 0.6),
+                            fontSize: 10,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (activeRoster.isEmpty)
+                          Text(
+                            'No players in roster.',
+                            style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
+                          )
+                        else
+                          ...activeRoster.map((player) {
+                            final pKey = player.trim().toLowerCase();
+                            final payment = session.payments[pKey] as Map<String, dynamic>?;
+                            final status = payment?['status'] as String? ?? 'unpaid';
+                            final receiptUrl = payment?['receiptUrl'] as String?;
+
+                            Color statusColor = ShuttleTheme.neonPink;
+                            if (status == 'paid') statusColor = ShuttleTheme.neonTeal;
+                            if (status == 'pending') statusColor = ShuttleTheme.neonYellow;
+
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: ShuttleTheme.surfaceContainerLowest,
+                                borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                border: Border.all(color: statusColor.withValues(alpha: 0.3), width: 0.8),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      player,
+                                      style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: statusColor.withValues(alpha: 0.1),
+                                      borderRadius: BorderRadius.circular(4),
+                                      border: Border.all(color: statusColor.withValues(alpha: 0.5), width: 0.8),
+                                    ),
+                                    child: Text(
+                                      status.toUpperCase(),
+                                      style: ShuttleTheme.labelCaps.copyWith(color: statusColor, fontSize: 8),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  if (status == 'pending' && receiptUrl != null && receiptUrl.isNotEmpty)
+                                    ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: ShuttleTheme.neonYellow,
+                                        foregroundColor: const Color(0xFF06070C),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                      ),
+                                      onPressed: () {
+                                        showDialog(
+                                          context: context,
+                                          builder: (context) => AlertDialog(
+                                            backgroundColor: ShuttleTheme.surfaceContainerLowest,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+                                              side: BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+                                            ),
+                                            title: Text('VERIFY RECEIPT - $player', style: TextStyle(color: ShuttleTheme.neonPink, fontWeight: FontWeight.bold)),
+                                            content: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                SizedBox(
+                                                  width: 300,
+                                                  height: 300,
+                                                  child: buildPlatformImage(receiptUrl),
+                                                ),
+                                                const SizedBox(height: 12),
+                                                Text(
+                                                  'Verify payment of ${session.currency} ${session.price?.toStringAsFixed(2)}',
+                                                  style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
+                                                ),
+                                                Builder(
+                                                  builder: (context) {
+                                                    final remarks = payment?['remarks'] as String? ?? '';
+                                                    if (remarks.isNotEmpty) {
+                                                      return Padding(
+                                                        padding: const EdgeInsets.only(top: 8.0),
+                                                        child: Text(
+                                                          'Remarks: "$remarks"',
+                                                          style: ShuttleTheme.bodyMd.copyWith(
+                                                            color: ShuttleTheme.neonYellow,
+                                                            fontStyle: FontStyle.italic,
+                                                          ),
+                                                        ),
+                                                      );
+                                                    }
+                                                    return const SizedBox.shrink();
+                                                  }
+                                                ),
+                                              ],
+                                            ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () {
+                                                  Navigator.of(context).pop();
+                                                  _handleConfirmPayment(session, player, 'unpaid');
+                                                },
+                                                child: Text('MARK UNPAID', style: TextStyle(color: ShuttleTheme.neonPink, fontWeight: FontWeight.bold)),
+                                              ),
+                                              ElevatedButton(
+                                                style: ElevatedButton.styleFrom(
+                                                  backgroundColor: ShuttleTheme.neonTeal,
+                                                  foregroundColor: const Color(0xFF06070C),
+                                                ),
+                                                onPressed: () {
+                                                  Navigator.of(context).pop();
+                                                  _handleConfirmPayment(session, player, 'paid');
+                                                },
+                                                child: const Text('CONFIRM PAID'),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                      child: const Text('VERIFY', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10)),
+                                    )
+                                  else if (status == 'paid' && receiptUrl != null && receiptUrl.isNotEmpty)
+                                    OutlinedButton(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: ShuttleTheme.neonTeal,
+                                        side: BorderSide(color: ShuttleTheme.neonTeal),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      ),
+                                      onPressed: () {
+                                        showDialog(
+                                          context: context,
+                                          builder: (context) => AlertDialog(
+                                            backgroundColor: ShuttleTheme.surfaceContainerLowest,
+                                            title: Text('PAID RECEIPT - $player', style: TextStyle(color: ShuttleTheme.neonPink, fontWeight: FontWeight.bold)),
+                                            content: SizedBox(
+                                              width: 300,
+                                              height: 300,
+                                              child: buildPlatformImage(receiptUrl),
+                                            ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () {
+                                                  Navigator.of(context).pop();
+                                                  _handleConfirmPayment(session, player, 'unpaid');
+                                                },
+                                                child: Text('REVOKE TO UNPAID', style: TextStyle(color: ShuttleTheme.neonPink, fontWeight: FontWeight.bold)),
+                                              ),
+                                              TextButton(
+                                                onPressed: () => Navigator.of(context).pop(),
+                                                child: const Text('CLOSE'),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                      child: const Text('RECEIPT', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10)),
+                                    )
+                                  else if (status == 'unpaid')
+                                    ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: ShuttleTheme.neonTeal,
+                                        foregroundColor: const Color(0xFF06070C),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      ),
+                                      onPressed: () => _handleConfirmPayment(session, player, 'paid'),
+                                      child: const Text('MARK PAID', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10)),
+                                    ),
+                                ],
+                              ),
+                            );
+                          }),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+      ],
+    );
+  }
+
   Widget _buildScheduleTab() {
     final filtered = _getFilteredSessions();
     final grouped = _groupSessionsByMonth(filtered);
@@ -2238,6 +2905,9 @@ class _MainViewState extends State<MainView> {
           if (isCompleted) return;
           _addRegularPlayerToSession(session, index, playerName);
         },
+        currentUserNickname: _userNickname.isNotEmpty ? _userNickname : (_loggedInUser ?? ''),
+        onUploadReceiptPressed: (sess, players, remarks) => _handleUploadReceipt(sess, players, remarks),
+        onConfirmPaymentPressed: (sess, player, status) => _handleConfirmPayment(sess, player, status),
       );
     }
 
@@ -5496,6 +6166,184 @@ class _MainViewState extends State<MainView> {
     } catch (e) {
       print("Error updating schedule in Firestore: $e");
       return false;
+    }
+  }
+
+  Future<void> _refreshSessionsList() async {
+    final firestoreSchedules = await _fetchSchedulesFromFirestore();
+    if (mounted) {
+      setState(() {
+        final localPasted = _sessions.where((s) => s.firestoreId == null).toList();
+        _sessions = [...localPasted, ...firestoreSchedules];
+      });
+    }
+  }
+
+  Future<void> _handleUploadReceipt(BadmintonSession session, List<String> players, String remarks) async {
+    final String userNickLower = _userNickname.trim().toLowerCase();
+    final String loggedInUserLower = (_loggedInUser ?? '').trim().toLowerCase();
+    
+    if (players.isEmpty) return;
+    
+    final picker = ImagePicker();
+    final XFile? imageFile = await picker.pickImage(source: ImageSource.gallery);
+    if (imageFile == null) return;
+    
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Compressing and uploading receipt...'),
+        duration: Duration(days: 1),
+      ),
+    );
+
+    try {
+      final bytes = await imageFile.readAsBytes();
+      
+      final decodedImage = img.decodeImage(bytes);
+      Uint8List compressedBytes = bytes;
+      if (decodedImage != null) {
+        img.Image resized = decodedImage;
+        if (decodedImage.width > 800 || decodedImage.height > 800) {
+          if (decodedImage.width > decodedImage.height) {
+            resized = img.copyResize(decodedImage, width: 800);
+          } else {
+            resized = img.copyResize(decodedImage, height: 800);
+          }
+        }
+        compressedBytes = Uint8List.fromList(img.encodeJpg(resized, quality: 80));
+      }
+      
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final firstPlayerKey = players.first.trim().replaceAll(' ', '_').toLowerCase();
+      final storagePath = 'receipts/${session.firestoreId}_${firstPlayerKey}_$now.jpg';
+      final uploadUrl = 'https://firebasestorage.googleapis.com/v0/b/project-que-bf45e.firebasestorage.app/o?uploadType=media&name=${Uri.encodeComponent(storagePath)}';
+      
+      final response = await http.post(
+        Uri.parse(uploadUrl),
+        headers: {'Content-Type': 'image/jpeg'},
+        body: compressedBytes,
+      ).timeout(const Duration(seconds: 15));
+      
+      if (response.statusCode == 200) {
+        final metadata = jsonDecode(response.body);
+        final customMetadata = metadata['metadata'] as Map<String, dynamic>?;
+        final downloadToken = (metadata['downloadTokens'] as String?) ?? (customMetadata?['firebaseStorageDownloadTokens'] as String?);
+        
+        String downloadUrl = 'https://firebasestorage.googleapis.com/v0/b/project-que-bf45e.firebasestorage.app/o/${Uri.encodeComponent(storagePath)}?alt=media';
+        if (downloadToken != null && downloadToken.isNotEmpty) {
+          downloadUrl += '&token=$downloadToken';
+        }
+        
+        final updatedPayments = Map<String, dynamic>.from(session.payments);
+        for (var player in players) {
+          final pTrim = player.trim();
+          final pKey = pTrim.toLowerCase();
+          
+          final isCurrentUser = pKey == userNickLower || pKey == loggedInUserLower;
+          
+          String remarksToUse = remarks;
+          String? paidByToUse;
+          
+          if (!isCurrentUser) {
+            final payerName = _userNickname.isNotEmpty ? _userNickname : (_loggedInUser ?? 'Unknown');
+            remarksToUse = remarks.isNotEmpty ? remarks : 'Paid by $payerName';
+            paidByToUse = payerName;
+          }
+          
+          updatedPayments[pKey] = {
+            'status': 'pending',
+            'receiptUrl': downloadUrl,
+            'remarks': remarksToUse,
+            if (paidByToUse != null) 'paidBy': paidByToUse,
+            'updatedAt': now,
+          };
+        }
+        
+        final updatedSession = session.copyWith(payments: updatedPayments);
+        final success = await _updateScheduleInFirestore(updatedSession);
+        
+        if (mounted) {
+          ScaffoldMessenger.of(context).clearSnackBars();
+          if (success) {
+            final targetPlayers = players.join(', ');
+            final payerName = _userNickname.isNotEmpty ? _userNickname : (_loggedInUser ?? 'Unknown');
+            final isPayingSelf = players.first.trim().toLowerCase() == userNickLower || players.first.trim().toLowerCase() == loggedInUserLower;
+            final msg = isPayingSelf
+                ? 'Receipt uploaded successfully for yourself! Pending admin confirmation.'
+                : 'Receipt uploaded successfully for $targetPlayers! Paid by $payerName. Admin has been notified.';
+                
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(msg),
+                backgroundColor: ShuttleTheme.neonTeal,
+                duration: const Duration(seconds: 4),
+              ),
+            );
+            _refreshSessionsList();
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: const Text('Failed to update payment status in database.'),
+                backgroundColor: ShuttleTheme.neonPink,
+              ),
+            );
+          }
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).clearSnackBars();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Upload failed: ${response.statusCode}'),
+              backgroundColor: ShuttleTheme.neonPink,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error uploading receipt: $e'),
+            backgroundColor: ShuttleTheme.neonPink,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _handleConfirmPayment(BadmintonSession session, String player, String status) async {
+    final updatedPayments = Map<String, dynamic>.from(session.payments);
+    final currentRecord = updatedPayments[player.trim().toLowerCase()] ?? {};
+    
+    updatedPayments[player.trim().toLowerCase()] = {
+      ...Map<String, dynamic>.from(currentRecord),
+      'status': status,
+      'updatedAt': DateTime.now().millisecondsSinceEpoch,
+    };
+    
+    final updatedSession = session.copyWith(payments: updatedPayments);
+    final success = await _updateScheduleInFirestore(updatedSession);
+    
+    if (mounted) {
+      if (success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Payment status for $player marked as $status!'),
+            backgroundColor: ShuttleTheme.neonTeal,
+          ),
+        );
+        _refreshSessionsList();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Failed to update payment status.'),
+            backgroundColor: ShuttleTheme.neonPink,
+          ),
+        );
+      }
     }
   }
 

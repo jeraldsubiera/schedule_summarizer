@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shuttle_summary/utils/parser_engine.dart';
+import 'package:shuttle_summary/models/session_model.dart';
 
 void main() {
   test('ParserEngine default sessions parsing test', () {
@@ -302,5 +303,38 @@ CLOSED!
   test('User role defaults to Player', () {
     const defaultRole = 'Player';
     expect(defaultRole, 'Player');
+  });
+
+  test('BadmintonSession payment serialization and copyWith test', () {
+    final payments = {
+      'jerald': {
+        'status': 'pending',
+        'receiptUrl': 'https://firebasestorage.googleapis.com/o/receipts/sess_jerald.jpg',
+        'updatedAt': 123456789
+      }
+    };
+    final session = BadmintonSession(
+      date: 'Aug 15',
+      time: '7pm-9pm',
+      location: 'Arena CC',
+      court: '1 court',
+      players: ['Jerald'],
+      month: 'August',
+      price: 12.5,
+      payments: payments,
+    );
+
+    final json = session.toJson();
+    expect(json['payments'], payments);
+    expect(json['price'], 12.5);
+
+    final parsed = BadmintonSession.fromJson(json);
+    expect(parsed.payments['jerald']['status'], 'pending');
+    expect(parsed.payments['jerald']['receiptUrl'], 'https://firebasestorage.googleapis.com/o/receipts/sess_jerald.jpg');
+
+    final updatedPayments = Map<String, dynamic>.from(parsed.payments);
+    updatedPayments['jerald']['status'] = 'paid';
+    final updatedSession = parsed.copyWith(payments: updatedPayments);
+    expect(updatedSession.payments['jerald']['status'], 'paid');
   });
 }

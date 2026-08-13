@@ -16,6 +16,7 @@ class BadmintonSession {
   final String? firestoreId;
   final bool isPrivate;
   final String? clubId;
+  final Map<String, dynamic> payments;
 
   BadmintonSession({
     required this.date,
@@ -33,6 +34,7 @@ class BadmintonSession {
     this.firestoreId,
     this.isPrivate = true,
     this.clubId,
+    this.payments = const {},
   });
 
   BadmintonSession copyWith({
@@ -51,6 +53,7 @@ class BadmintonSession {
     String? firestoreId,
     bool? isPrivate,
     String? clubId,
+    Map<String, dynamic>? payments,
   }) {
     final newPlayers = players ?? this.players;
     final activePlayerCount = newPlayers.where((p) => p.isNotEmpty).length;
@@ -76,6 +79,7 @@ class BadmintonSession {
       firestoreId: firestoreId ?? this.firestoreId,
       isPrivate: isPrivate ?? this.isPrivate,
       clubId: clubId ?? this.clubId,
+      payments: payments ?? this.payments,
     );
   }
 
@@ -135,6 +139,7 @@ class BadmintonSession {
       'firestoreId': firestoreId,
       'isPrivate': isPrivate,
       'clubId': clubId,
+      'payments': payments,
     };
   }
 
@@ -157,6 +162,7 @@ class BadmintonSession {
       firestoreId: json['firestoreId'] as String?,
       isPrivate: json['isPrivate'] as bool? ?? true,
       clubId: json['clubId'] as String?,
+      payments: Map<String, dynamic>.from(json['payments'] ?? {}),
     );
   }
 

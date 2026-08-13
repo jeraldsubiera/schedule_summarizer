@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/session_model.dart';
 import '../theme.dart';
+import 'platform_image.dart';
 
 class ScheduleCard extends StatefulWidget {
   final BadmintonSession session;
@@ -20,6 +21,10 @@ class ScheduleCard extends StatefulWidget {
   final bool isStoredOnFirestore;
   final VoidCallback? onAddSchedulePressed;
   final VoidCallback? onToggleStatusPressed;
+  
+  final String currentUserNickname;
+  final Function(BadmintonSession session, List<String> players, String remarks)? onUploadReceiptPressed;
+  final Function(BadmintonSession session, String player, String status)? onConfirmPaymentPressed;
 
   const ScheduleCard({
     super.key,
@@ -39,6 +44,10 @@ class ScheduleCard extends StatefulWidget {
     this.isStoredOnFirestore = false,
     this.onAddSchedulePressed,
     this.onToggleStatusPressed,
+    
+    this.currentUserNickname = '',
+    this.onUploadReceiptPressed,
+    this.onConfirmPaymentPressed,
   });
 
   @override
@@ -68,6 +77,287 @@ class _ScheduleCardState extends State<ScheduleCard> {
           SnackBar(
             content: Text('Could not open WhatsApp.'),
             backgroundColor: ShuttleTheme.neonPink,
+          ),
+        );
+      }
+    }
+  }
+
+  bool _isPlayerMatch(String playerName, String userNickname) {
+    final nick = userNickname.trim().toLowerCase();
+    if (nick.isEmpty) return false;
+    
+    String cleanPlayer = playerName.toLowerCase();
+    cleanPlayer = cleanPlayer.replaceAll(RegExp(r'\(.*?\)'), '');
+    cleanPlayer = cleanPlayer.replaceAll(RegExp(r'\+\s*\d+'), '');
+    cleanPlayer = cleanPlayer.trim();
+    
+    if (cleanPlayer == nick) return true;
+    
+    if (nick.length >= 3) {
+      if (cleanPlayer.contains(nick) || nick.contains(cleanPlayer)) {
+        return true;
+      }
+    }
+    
+    return false;
+  }
+
+  void _showReceiptDialog(BuildContext context, String player, String imageUrl, bool isAdminConfirm, BadmintonSession session) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: ShuttleTheme.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+            side: BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+          ),
+          title: Text(
+            'PAYMENT RECEIPT - ${player.toUpperCase()}',
+            style: ShuttleTheme.headlineSm.copyWith(
+              color: ShuttleTheme.neonPink,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                child: SizedBox(
+                  width: 300,
+                  height: 300,
+                  child: buildPlatformImage(imageUrl),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Verify payment of ${session.currency} ${session.price?.toStringAsFixed(2)}',
+                style: ShuttleTheme.bodyMd.copyWith(color: ShuttleTheme.onBackground),
+              ),
+              Builder(
+                builder: (context) {
+                  final pKey = player.trim().toLowerCase();
+                  final payment = session.payments[pKey] as Map<String, dynamic>?;
+                  final remarks = payment?['remarks'] as String? ?? '';
+                  if (remarks.isNotEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8.0),
+                      child: Text(
+                        'Remarks: "$remarks"',
+                        style: ShuttleTheme.bodyMd.copyWith(
+                          color: ShuttleTheme.neonYellow,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    );
+                  }
+                  return const SizedBox.shrink();
+                }
+              ),
+            ],
+          ),
+          actions: [
+            if (isAdminConfirm && widget.isAdmin) ...[
+              TextButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  if (widget.onConfirmPaymentPressed != null) {
+                    widget.onConfirmPaymentPressed!(session, player, 'unpaid');
+                  }
+                },
+                child: Text('MARK UNPAID', style: TextStyle(color: ShuttleTheme.neonPink, fontWeight: FontWeight.bold)),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: ShuttleTheme.neonTeal,
+                  foregroundColor: const Color(0xFF06070C),
+                ),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  if (widget.onConfirmPaymentPressed != null) {
+                    widget.onConfirmPaymentPressed!(session, player, 'paid');
+                  }
+                },
+                child: const Text('CONFIRM PAID'),
+              ),
+            ] else ...[
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('CLOSE'),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildPaymentBadge(String player, String status, String? receiptUrl, bool isCurrentUser, BadmintonSession session) {
+    if (session.price == null || session.price! <= 0) {
+      return const SizedBox.shrink();
+    }
+    
+    if (status == 'paid') {
+      return GestureDetector(
+        onTap: () {
+          if (receiptUrl != null && receiptUrl.isNotEmpty) {
+            _showReceiptDialog(context, player, receiptUrl, false, session);
+          }
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+          decoration: BoxDecoration(
+            color: ShuttleTheme.neonTeal.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: ShuttleTheme.neonTeal.withValues(alpha: 0.5), width: 0.8),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.check, size: 10, color: ShuttleTheme.neonTeal),
+              const SizedBox(width: 2),
+              Text(
+                'PAID',
+                style: ShuttleTheme.bodyMd.copyWith(
+                  color: ShuttleTheme.neonTeal,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } else if (status == 'pending') {
+      final showVerify = widget.isAdmin;
+      return GestureDetector(
+        onTap: () {
+          if (receiptUrl != null && receiptUrl.isNotEmpty) {
+            _showReceiptDialog(context, player, receiptUrl, widget.isAdmin, session);
+          }
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+          decoration: BoxDecoration(
+            color: ShuttleTheme.neonYellow.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: ShuttleTheme.neonYellow.withValues(alpha: 0.5), width: 0.8),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.hourglass_empty, size: 10, color: ShuttleTheme.neonYellow),
+              const SizedBox(width: 2),
+              Text(
+                showVerify ? 'VERIFY' : 'PENDING',
+                style: ShuttleTheme.bodyMd.copyWith(
+                  color: ShuttleTheme.neonYellow,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } else {
+      if (isCurrentUser) {
+        return GestureDetector(
+          onTap: () {
+            if (widget.onUploadReceiptPressed != null) {
+              widget.onUploadReceiptPressed!(session, [player], '');
+            }
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+            decoration: BoxDecoration(
+              color: ShuttleTheme.neonPink.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: ShuttleTheme.neonPink.withValues(alpha: 0.5), width: 0.8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.upload, size: 10, color: ShuttleTheme.neonPink),
+                const SizedBox(width: 2),
+                Text(
+                  'PAY',
+                  style: ShuttleTheme.bodyMd.copyWith(
+                    color: ShuttleTheme.neonPink,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      } else {
+        return GestureDetector(
+          onTap: widget.isAdmin
+              ? () {
+                  showDialog(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      backgroundColor: ShuttleTheme.surfaceContainerLowest,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+                        side: BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+                      ),
+                      title: Text(
+                        'MARK AS PAID',
+                        style: TextStyle(
+                          color: ShuttleTheme.neonPink,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      content: Text('Mark $player as Paid for this session?'),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          child: const Text('CANCEL'),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            if (widget.onConfirmPaymentPressed != null) {
+                              widget.onConfirmPaymentPressed!(session, player, 'paid');
+                            }
+                          },
+                          child: Text(
+                            'YES, PAID',
+                            style: TextStyle(
+                              color: ShuttleTheme.neonTeal,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+              : () {
+                  if (widget.onUploadReceiptPressed != null) {
+                    widget.onUploadReceiptPressed!(session, [player], '');
+                  }
+                },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.2), width: 0.8),
+            ),
+            child: Text(
+              'UNPAID',
+              style: ShuttleTheme.bodyMd.copyWith(
+                color: ShuttleTheme.onBackground.withValues(alpha: 0.4),
+                fontSize: 9,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
           ),
         );
       }
@@ -301,15 +591,17 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                         ),
                                       ),
                                       child: Row(
-                                        mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Text(
-                                            playerDisplay,
-                                            style: ShuttleTheme.bodyMd.copyWith(
-                                              fontWeight: FontWeight.bold,
-                                              color: isEmpty
-                                                  ? ShuttleTheme.onBackground.withValues(alpha: 0.3)
-                                                  : (hasMatch ? Colors.white : ShuttleTheme.neonYellow),
+                                          Expanded(
+                                            child: Text(
+                                              playerDisplay,
+                                              style: ShuttleTheme.bodyMd.copyWith(
+                                                fontWeight: FontWeight.bold,
+                                                color: isEmpty
+                                                    ? ShuttleTheme.onBackground.withValues(alpha: 0.3)
+                                                    : (hasMatch ? Colors.white : ShuttleTheme.neonYellow),
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
                                           if (!isEmpty && waNumber != null && waNumber.isNotEmpty) ...[
@@ -333,6 +625,23 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                               }
                                             ),
                                           ],
+                                          Builder(
+                                            builder: (context) {
+                                              if (isEmpty || session.price == null || session.price! <= 0) {
+                                                return const SizedBox.shrink();
+                                              }
+                                              final pKey = player.trim().toLowerCase();
+                                              final payment = session.payments[pKey] as Map<String, dynamic>?;
+                                              final status = payment?['status'] as String? ?? 'unpaid';
+                                              final receiptUrl = payment?['receiptUrl'] as String?;
+                                              final isCurrentUser = _isPlayerMatch(player, widget.currentUserNickname);
+                                              
+                                              return Padding(
+                                                padding: const EdgeInsets.only(left: 6.0),
+                                                child: _buildPaymentBadge(player, status, receiptUrl, isCurrentUser, session),
+                                              );
+                                            }
+                                          ),
                                           if (!isEmpty && widget.isLoggedIn) ...[
                                             const SizedBox(width: 8),
                                             GestureDetector(
@@ -398,15 +707,17 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                       ),
                                     ),
                                     child: Row(
-                                      mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Text(
-                                          playerDisplay,
-                                          style: ShuttleTheme.bodyMd.copyWith(
-                                            fontWeight: FontWeight.bold,
-                                            color: hasMatch 
-                                                ? Colors.white 
-                                                : ShuttleTheme.onBackground.withValues(alpha: 0.5),
+                                        Expanded(
+                                          child: Text(
+                                            playerDisplay,
+                                            style: ShuttleTheme.bodyMd.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                              color: hasMatch 
+                                                  ? Colors.white 
+                                                  : ShuttleTheme.onBackground.withValues(alpha: 0.5),
+                                            ),
+                                            overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
                                         if (waNumber != null && waNumber.isNotEmpty) ...[
@@ -430,6 +741,23 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                             }
                                           ),
                                         ],
+                                        Builder(
+                                          builder: (context) {
+                                            if (session.price == null || session.price! <= 0) {
+                                              return const SizedBox.shrink();
+                                            }
+                                            final pKey = player.trim().toLowerCase();
+                                            final payment = session.payments[pKey] as Map<String, dynamic>?;
+                                            final status = payment?['status'] as String? ?? 'unpaid';
+                                            final receiptUrl = payment?['receiptUrl'] as String?;
+                                            final isCurrentUser = _isPlayerMatch(player, widget.currentUserNickname);
+                                            
+                                            return Padding(
+                                              padding: const EdgeInsets.only(left: 6.0),
+                                              child: _buildPaymentBadge(player, status, receiptUrl, isCurrentUser, session),
+                                            );
+                                          }
+                                        ),
                                         if (widget.isLoggedIn) ...[
                                           const SizedBox(width: 8),
                                           GestureDetector(

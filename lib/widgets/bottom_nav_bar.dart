@@ -47,9 +47,21 @@ class BottomNavBar extends StatelessWidget {
                 activeIcon: Icons.admin_panel_settings,
                 label: 'Manage Club',
               ),
+              _buildNavItem(
+                index: 3,
+                icon: Icons.receipt_long_outlined,
+                activeIcon: Icons.receipt_long,
+                label: 'Payments',
+              ),
             ] else ...[
               _buildNavItem(
                 index: 1,
+                icon: Icons.receipt_long_outlined,
+                activeIcon: Icons.receipt_long,
+                label: 'Payments',
+              ),
+              _buildNavItem(
+                index: 2,
                 icon: Icons.help_outline_outlined,
                 activeIcon: Icons.help_outline,
                 label: 'Info',
