@@ -2219,25 +2219,7 @@ class _MainViewState extends State<MainView> {
     }
   }
 
-class PaymentHistoryEntry {
-  final BadmintonSession session;
-  final String player;
-  final String status;
-  final String? receiptUrl;
-  final String remarks;
-  final String? paidBy;
-  final int updatedAt;
-
-  PaymentHistoryEntry({
-    required this.session,
-    required this.player,
-    required this.status,
-    this.receiptUrl,
-    required this.remarks,
-    this.paidBy,
-    required this.updatedAt,
-  });
-}
+// Moved PaymentHistoryEntry to bottom of file
 
   Widget _buildPlayerPaymentHistory() {
     final String userNickLower = _userNickname.trim().toLowerCase();
@@ -7073,4 +7055,24 @@ class ChangeLogEntry {
     description: json['description'] as String,
     timestamp: json['timestamp'] as int?,
   );
+}
+
+class PaymentHistoryEntry {
+  final BadmintonSession session;
+  final String player;
+  final String status;
+  final String? receiptUrl;
+  final String remarks;
+  final String? paidBy;
+  final int updatedAt;
+
+  PaymentHistoryEntry({
+    required this.session,
+    required this.player,
+    required this.status,
+    this.receiptUrl,
+    required this.remarks,
+    this.paidBy,
+    required this.updatedAt,
+  });
 }
