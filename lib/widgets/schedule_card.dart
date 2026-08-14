@@ -520,6 +520,8 @@ class _ScheduleCardState extends State<ScheduleCard> {
                             ),
                           ],
                         ),
+
+                        //Price row
                         if (session.price != null && session.price! > 0) ...[
                           const SizedBox(height: 6),
                           Row(
@@ -540,7 +542,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                             ],
                           ),
                         ],
-                        
+
                         // Roster Display (Smart Enhancement)
                         if (session.players.isNotEmpty) ...[
                           const SizedBox(height: 10),
@@ -558,6 +560,10 @@ class _ScheduleCardState extends State<ScheduleCard> {
 
                               final waNumber = isEmpty ? null : widget.playerWhatsappMap[player.trim().toLowerCase()];
 
+                              final pKey = player.trim().toLowerCase();
+                              final payment = session.payments[pKey] as Map<String, dynamic>?;
+                              final paymentStatus = payment?['status'] as String? ?? 'unpaid';
+
                               return Padding(
                                 padding: const EdgeInsets.only(bottom: 6),
                                 child: SelectionContainer.disabled(
@@ -570,6 +576,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                           }
                                         : null,
                                     child: Container(
+                                      width: double.infinity,
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 8,
                                         vertical: 3,
@@ -630,19 +637,16 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                               if (isEmpty || session.price == null || session.price! <= 0) {
                                                 return const SizedBox.shrink();
                                               }
-                                              final pKey = player.trim().toLowerCase();
-                                              final payment = session.payments[pKey] as Map<String, dynamic>?;
-                                              final status = payment?['status'] as String? ?? 'unpaid';
                                               final receiptUrl = payment?['receiptUrl'] as String?;
                                               final isCurrentUser = _isPlayerMatch(player, widget.currentUserNickname);
                                               
                                               return Padding(
                                                 padding: const EdgeInsets.only(left: 6.0),
-                                                child: _buildPaymentBadge(player, status, receiptUrl, isCurrentUser, session),
+                                                child: _buildPaymentBadge(player, paymentStatus, receiptUrl, isCurrentUser, session),
                                               );
                                             }
                                           ),
-                                          if (!isEmpty && widget.isLoggedIn) ...[
+                                          if (!isEmpty && widget.isLoggedIn && (paymentStatus == 'unpaid' || paymentStatus == 'rejected')) ...[
                                             const SizedBox(width: 8),
                                             GestureDetector(
                                               onTap: () => _confirmDeletePlayer(context, player, false),
@@ -663,6 +667,8 @@ class _ScheduleCardState extends State<ScheduleCard> {
                           ),
                         ],
                         const SizedBox(height: 10),
+                        
+                        // pending roster header
                         Row(
                           children: [
                             Text(
@@ -690,6 +696,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                 padding: const EdgeInsets.only(bottom: 6),
                                 child: SelectionContainer.disabled(
                                   child: Container(
+                                    width: double.infinity,
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
                                       vertical: 3,
@@ -782,6 +789,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                                   child: GestureDetector(
                                     onTap: () => _showAddPendingPlayerDialog(context),
                                     child: Container(
+                                      width: double.infinity,
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 8,
                                         vertical: 3,

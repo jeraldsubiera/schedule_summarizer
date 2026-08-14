@@ -2515,6 +2515,13 @@ class _MainViewState extends State<MainView> {
 
   Widget _buildAdminPaymentReport() {
     final paidSessions = _sessions.where((session) => session.price != null && session.price! > 0).toList();
+    
+    // Sort ASC by date and time (upcoming first)
+    paidSessions.sort((a, b) {
+      final dtA = _getSessionDateTime(a);
+      final dtB = _getSessionDateTime(b);
+      return dtA.compareTo(dtB);
+    });
 
     return ListView(
       padding: const EdgeInsets.all(ShuttleTheme.marginMobile),
@@ -5420,9 +5427,16 @@ class _MainViewState extends State<MainView> {
                                             final fields = doc['fields'] as Map<String, dynamic>?;
                                             if (fields != null && fields['nickname'] != null) {
                                               final existingNick = fields['nickname']['stringValue'] as String?;
+                                              final existingClubId = fields['clubId'] != null ? fields['clubId']['stringValue'] as String? : '';
+                                              
+                                              // Only enforce uniqueness if the other user belongs to the same club.
+                                              // If the user hasn't joined a club yet (_clubId is empty), we can either skip or check against other unassigned users.
+                                              // We'll enforce it strictly if _clubId matches.
                                               if (existingNick != null && existingNick.toLowerCase() == nick.toLowerCase()) {
-                                                taken = true;
-                                                break;
+                                                if (_clubId.isNotEmpty && existingClubId == _clubId) {
+                                                  taken = true;
+                                                  break;
+                                                }
                                               }
                                             }
                                           }
@@ -6168,7 +6182,12 @@ class _MainViewState extends State<MainView> {
     if (players.isEmpty) return;
     
     final picker = ImagePicker();
-    final XFile? imageFile = await picker.pickImage(source: ImageSource.gallery);
+    final XFile? imageFile = await picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 800,
+      maxHeight: 800,
+      imageQuality: 80,
+    );
     if (imageFile == null) return;
     
     if (!mounted) return;
@@ -6180,21 +6199,7 @@ class _MainViewState extends State<MainView> {
     );
 
     try {
-      final bytes = await imageFile.readAsBytes();
-      
-      final decodedImage = img.decodeImage(bytes);
-      Uint8List compressedBytes = bytes;
-      if (decodedImage != null) {
-        img.Image resized = decodedImage;
-        if (decodedImage.width > 800 || decodedImage.height > 800) {
-          if (decodedImage.width > decodedImage.height) {
-            resized = img.copyResize(decodedImage, width: 800);
-          } else {
-            resized = img.copyResize(decodedImage, height: 800);
-          }
-        }
-        compressedBytes = Uint8List.fromList(img.encodeJpg(resized, quality: 80));
-      }
+      final compressedBytes = await imageFile.readAsBytes();
       
       final now = DateTime.now().millisecondsSinceEpoch;
       final firstPlayerKey = players.first.trim().replaceAll(' ', '_').toLowerCase();
