@@ -70,5 +70,9 @@
 	<array>
 		<string>whatsapp</string>
 	</array>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>This app requires access to the photo library to upload payment receipts.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>This app requires access to the camera to take photos of payment receipts.</string>
 </dict>
 </plist>

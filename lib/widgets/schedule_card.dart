@@ -201,13 +201,14 @@ class _ScheduleCardState extends State<ScheduleCard> {
     
     if (status == 'paid') {
       return GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () {
           if (receiptUrl != null && receiptUrl.isNotEmpty) {
             _showReceiptDialog(context, player, receiptUrl, false, session);
           }
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
             color: ShuttleTheme.neonTeal.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(4),
@@ -216,13 +217,13 @@ class _ScheduleCardState extends State<ScheduleCard> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.check, size: 10, color: ShuttleTheme.neonTeal),
-              const SizedBox(width: 2),
+              Icon(Icons.check, size: 11, color: ShuttleTheme.neonTeal),
+              const SizedBox(width: 3),
               Text(
                 'PAID',
                 style: ShuttleTheme.bodyMd.copyWith(
                   color: ShuttleTheme.neonTeal,
-                  fontSize: 9,
+                  fontSize: 9.5,
                   fontWeight: FontWeight.w900,
                 ),
               ),
@@ -233,13 +234,14 @@ class _ScheduleCardState extends State<ScheduleCard> {
     } else if (status == 'pending') {
       final showVerify = widget.isAdmin;
       return GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () {
           if (receiptUrl != null && receiptUrl.isNotEmpty) {
             _showReceiptDialog(context, player, receiptUrl, widget.isAdmin, session);
           }
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
             color: ShuttleTheme.neonYellow.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(4),
@@ -248,13 +250,13 @@ class _ScheduleCardState extends State<ScheduleCard> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.hourglass_empty, size: 10, color: ShuttleTheme.neonYellow),
-              const SizedBox(width: 2),
+              Icon(Icons.hourglass_empty, size: 11, color: ShuttleTheme.neonYellow),
+              const SizedBox(width: 3),
               Text(
                 showVerify ? 'VERIFY' : 'PENDING',
                 style: ShuttleTheme.bodyMd.copyWith(
                   color: ShuttleTheme.neonYellow,
-                  fontSize: 9,
+                  fontSize: 9.5,
                   fontWeight: FontWeight.w900,
                 ),
               ),
@@ -265,13 +267,14 @@ class _ScheduleCardState extends State<ScheduleCard> {
     } else {
       if (isCurrentUser) {
         return GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: () {
             if (widget.onUploadReceiptPressed != null) {
               widget.onUploadReceiptPressed!(session, [player], '');
             }
           },
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
               color: ShuttleTheme.neonPink.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(4),
@@ -280,13 +283,13 @@ class _ScheduleCardState extends State<ScheduleCard> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.upload, size: 10, color: ShuttleTheme.neonPink),
-                const SizedBox(width: 2),
+                Icon(Icons.upload, size: 11, color: ShuttleTheme.neonPink),
+                const SizedBox(width: 3),
                 Text(
                   'PAY',
                   style: ShuttleTheme.bodyMd.copyWith(
                     color: ShuttleTheme.neonPink,
-                    fontSize: 9,
+                    fontSize: 9.5,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
@@ -296,6 +299,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
         );
       } else {
         return GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: widget.isAdmin
               ? () {
                   showDialog(
@@ -344,7 +348,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
                   }
                 },
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(4),
@@ -354,7 +358,7 @@ class _ScheduleCardState extends State<ScheduleCard> {
               'UNPAID',
               style: ShuttleTheme.bodyMd.copyWith(
                 color: ShuttleTheme.onBackground.withValues(alpha: 0.4),
-                fontSize: 9,
+                fontSize: 9.5,
                 fontWeight: FontWeight.w900,
               ),
             ),

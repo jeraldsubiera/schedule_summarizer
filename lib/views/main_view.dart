@@ -20,6 +20,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import '../utils/image_upload_helper.dart';
+import '../utils/image_compressor.dart';
 
 class MainView extends StatefulWidget {
   final String initialSharedText;
@@ -6180,17 +6182,207 @@ class _MainViewState extends State<MainView> {
     final String loggedInUserLower = (_loggedInUser ?? '').trim().toLowerCase();
     
     if (players.isEmpty) return;
-    
-    final picker = ImagePicker();
-    final XFile? imageFile = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 800,
-      maxHeight: 800,
-      imageQuality: 80,
+
+    final remarksController = TextEditingController(text: remarks);
+    bool? fromCameraChoice;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: ShuttleTheme.surfaceContainerLowest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(ShuttleTheme.radiusLarge)),
+      ),
+      builder: (sheetContext) {
+        final numPlayers = players.length;
+        final totalAmount = (session.price ?? 0) * (numPlayers > 1 ? numPlayers : 1);
+        return Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'SUBMIT PAYMENT RECEIPT',
+                    style: ShuttleTheme.headlineSm.copyWith(
+                      color: ShuttleTheme.neonPink,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 16,
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.close, color: ShuttleTheme.onBackground, size: 20),
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: ShuttleTheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                  border: Border.all(color: ShuttleTheme.neonPink.withValues(alpha: 0.3)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          session.date.toUpperCase(),
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        ),
+                        Text(
+                          '${session.currency} ${totalAmount.toStringAsFixed(2)}',
+                          style: TextStyle(
+                            color: ShuttleTheme.neonYellow,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'For: ${players.join(', ')}',
+                      style: TextStyle(
+                        color: ShuttleTheme.onBackground.withValues(alpha: 0.8),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: remarksController,
+                style: TextStyle(color: ShuttleTheme.onBackground, fontSize: 13),
+                decoration: InputDecoration(
+                  labelText: 'Payment Note / Ref # (Optional)',
+                  labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.6), fontSize: 12),
+                  hintText: 'e.g. GCash Ref #123456789',
+                  hintStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.3), fontSize: 12),
+                  isDense: true,
+                  filled: true,
+                  fillColor: ShuttleTheme.surfaceContainerLow,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                    borderSide: BorderSide(color: ShuttleTheme.outline.withValues(alpha: 0.3)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                    borderSide: BorderSide(color: ShuttleTheme.outline.withValues(alpha: 0.3)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                    borderSide: BorderSide(color: ShuttleTheme.neonPink),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'SELECT RECEIPT IMAGE',
+                style: ShuttleTheme.labelCaps.copyWith(
+                  color: ShuttleTheme.onBackground.withValues(alpha: 0.5),
+                  fontSize: 10,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: ShuttleTheme.surfaceContainerLow,
+                        foregroundColor: ShuttleTheme.neonYellow,
+                        side: BorderSide(color: ShuttleTheme.neonYellow.withValues(alpha: 0.6)),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                        ),
+                      ),
+                      onPressed: () {
+                        fromCameraChoice = true;
+                        Navigator.of(sheetContext).pop();
+                      },
+                      icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                      label: const Text('CAMERA', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: ShuttleTheme.neonPink,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                        ),
+                      ),
+                      onPressed: () {
+                        fromCameraChoice = false;
+                        Navigator.of(sheetContext).pop();
+                      },
+                      icon: const Icon(Icons.photo_library_outlined, size: 18),
+                      label: const Text('GALLERY', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
     );
-    if (imageFile == null) return;
-    
+
+    if (fromCameraChoice == null) return;
+    final String selectedRemarks = remarksController.text.trim();
+
     if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Opening file selector...'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+
+    Uint8List? rawBytes;
+    try {
+      rawBytes = await pickImageBytes(fromCamera: fromCameraChoice!);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not open file picker: $e'),
+            backgroundColor: ShuttleTheme.neonPink,
+          ),
+        );
+      }
+      return;
+    }
+
+    if (rawBytes == null || rawBytes.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+      }
+      return;
+    }
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Compressing and uploading receipt...'),
@@ -6199,7 +6391,7 @@ class _MainViewState extends State<MainView> {
     );
 
     try {
-      final compressedBytes = await imageFile.readAsBytes();
+      final compressedBytes = compressReceiptImage(rawBytes);
       
       final now = DateTime.now().millisecondsSinceEpoch;
       final firstPlayerKey = players.first.trim().replaceAll(' ', '_').toLowerCase();
@@ -6210,7 +6402,7 @@ class _MainViewState extends State<MainView> {
         Uri.parse(uploadUrl),
         headers: {'Content-Type': 'image/jpeg'},
         body: compressedBytes,
-      ).timeout(const Duration(seconds: 15));
+      ).timeout(const Duration(seconds: 20));
       
       if (response.statusCode == 200) {
         final metadata = jsonDecode(response.body);
@@ -6229,12 +6421,12 @@ class _MainViewState extends State<MainView> {
           
           final isCurrentUser = pKey == userNickLower || pKey == loggedInUserLower;
           
-          String remarksToUse = remarks;
+          String remarksToUse = selectedRemarks;
           String? paidByToUse;
           
           if (!isCurrentUser) {
             final payerName = _userNickname.isNotEmpty ? _userNickname : (_loggedInUser ?? 'Unknown');
-            remarksToUse = remarks.isNotEmpty ? remarks : 'Paid by $payerName';
+            remarksToUse = selectedRemarks.isNotEmpty ? selectedRemarks : 'Paid by $payerName';
             paidByToUse = payerName;
           }
           

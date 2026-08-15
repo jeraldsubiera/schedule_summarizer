@@ -1,6 +1,8 @@
+import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shuttle_summary/utils/parser_engine.dart';
 import 'package:shuttle_summary/models/session_model.dart';
+import 'package:shuttle_summary/utils/image_compressor.dart';
 
 void main() {
   test('ParserEngine default sessions parsing test', () {
@@ -337,4 +339,12 @@ CLOSED!
     final updatedSession = parsed.copyWith(payments: updatedPayments);
     expect(updatedSession.payments['jerald']['status'], 'paid');
   });
+
+  test('compressReceiptImage safely handles raw bytes and returns valid output', () {
+    final dummyBytes = Uint8List.fromList([1, 2, 3, 4, 5]);
+    final result = compressReceiptImage(dummyBytes);
+    expect(result, isNotNull);
+    expect(result.isNotEmpty, true);
+  });
 }
+
