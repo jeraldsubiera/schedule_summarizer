@@ -15,6 +15,7 @@ Future<Uint8List?> pickImageBytes({required bool fromCamera}) async {
       final bytes = await file.readAsBytes();
       if (bytes.isNotEmpty) return bytes;
     }
+    return null;
   } catch (_) {
     // If ImagePicker throws on web (e.g. mobile Safari canvas or interaction restrictions), fallback to direct HTML input
   }
