@@ -6134,13 +6134,19 @@ class _MainViewState extends State<MainView> {
   }
 
   Future<bool> _updateScheduleInFirestore(BadmintonSession session) async {
-    if (session.firestoreId == null) return false;
+    if (session.firestoreId == null) {
+      final docId = await _saveScheduleToFirestore(session);
+      return docId != null;
+    }
     try {
-      final docName = session.firestoreId!;
+      String docPath = session.firestoreId!.trim();
+      if (!docPath.contains('/')) {
+        docPath = 'schedules/$docPath';
+      }
       final defaultClubId = _clubId.trim().isEmpty ? 'boBpQLSySd3kFaWSq6Wp' : _clubId.trim();
       final response = await http.patch(
         Uri.parse(
-          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/$docName?updateMask.fieldPaths=jsonString&updateMask.fieldPaths=status&updateMask.fieldPaths=club_id&updateMask.fieldPaths=isPrivate&key=$_firebaseApiKey'
+          'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/$docPath?updateMask.fieldPaths=jsonString&updateMask.fieldPaths=status&updateMask.fieldPaths=club_id&updateMask.fieldPaths=isPrivate&key=$_firebaseApiKey'
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -6159,8 +6165,13 @@ class _MainViewState extends State<MainView> {
             }
           }
         })
-      ).timeout(const Duration(seconds: 5));
-      return response.statusCode == 200;
+      ).timeout(const Duration(seconds: 20));
+      if (response.statusCode == 200) {
+        return true;
+      } else {
+        print("Firestore update error ${response.statusCode}: ${response.body}");
+        return false;
+      }
     } catch (e) {
       print("Error updating schedule in Firestore: $e");
       return false;
@@ -6395,7 +6406,8 @@ class _MainViewState extends State<MainView> {
       
       final now = DateTime.now().millisecondsSinceEpoch;
       final firstPlayerKey = players.first.trim().replaceAll(' ', '_').toLowerCase();
-      final storagePath = 'receipts/${session.firestoreId}_${firstPlayerKey}_$now.jpg';
+      final sanitizedDocId = (session.firestoreId ?? 'session').replaceAll('/', '_');
+      final storagePath = 'receipts/${sanitizedDocId}_${firstPlayerKey}_$now.jpg';
       final uploadUrl = 'https://firebasestorage.googleapis.com/v0/b/project-que-bf45e.firebasestorage.app/o?uploadType=media&name=${Uri.encodeComponent(storagePath)}';
       
       final response = await http.post(
@@ -6445,6 +6457,12 @@ class _MainViewState extends State<MainView> {
         if (mounted) {
           ScaffoldMessenger.of(context).clearSnackBars();
           if (success) {
+            setState(() {
+              final idx = _sessions.indexWhere((s) => (s.firestoreId != null && s.firestoreId == session.firestoreId) || (s.date == session.date && s.time == session.time && s.location == session.location));
+              if (idx != -1) {
+                _sessions[idx] = updatedSession;
+              }
+            });
             final targetPlayers = players.join(', ');
             final payerName = _userNickname.isNotEmpty ? _userNickname : (_loggedInUser ?? 'Unknown');
             final isPayingSelf = players.first.trim().toLowerCase() == userNickLower || players.first.trim().toLowerCase() == loggedInUserLower;
