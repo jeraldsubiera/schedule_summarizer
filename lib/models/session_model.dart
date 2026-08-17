@@ -17,6 +17,7 @@ class BadmintonSession {
   final bool isPrivate;
   final String? clubId;
   final Map<String, dynamic> payments;
+  final String sport;
 
   BadmintonSession({
     required this.date,
@@ -35,6 +36,7 @@ class BadmintonSession {
     this.isPrivate = true,
     this.clubId,
     this.payments = const {},
+    this.sport = 'Badminton',
   });
 
   BadmintonSession copyWith({
@@ -54,6 +56,7 @@ class BadmintonSession {
     bool? isPrivate,
     String? clubId,
     Map<String, dynamic>? payments,
+    String? sport,
   }) {
     final newPlayers = players ?? this.players;
     final activePlayerCount = newPlayers.where((p) => p.isNotEmpty).length;
@@ -80,6 +83,7 @@ class BadmintonSession {
       isPrivate: isPrivate ?? this.isPrivate,
       clubId: clubId ?? this.clubId,
       payments: payments ?? this.payments,
+      sport: sport ?? this.sport,
     );
   }
 
@@ -140,6 +144,7 @@ class BadmintonSession {
       'isPrivate': isPrivate,
       'clubId': clubId,
       'payments': payments,
+      'sport': sport,
     };
   }
 
@@ -163,6 +168,7 @@ class BadmintonSession {
       isPrivate: json['isPrivate'] as bool? ?? true,
       clubId: json['clubId'] as String?,
       payments: Map<String, dynamic>.from(json['payments'] ?? {}),
+      sport: json['sport'] as String? ?? 'Badminton',
     );
   }
 

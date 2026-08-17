@@ -26,7 +26,7 @@ class ParserEngine {
       ];
 
   /// Parses raw text into a list of BadmintonSessions
-  static List<BadmintonSession> parse(String text) {
+  static List<BadmintonSession> parse(String text, {String sport = 'Badminton'}) {
     if (text.trim().isEmpty) {
       return [];
     }
@@ -40,7 +40,7 @@ class ParserEngine {
     for (var block in blocks) {
       if (block.trim().isEmpty) continue;
       
-      final parsed = _parseSingleBlock(block);
+      final parsed = _parseSingleBlock(block, sport: sport);
       if (parsed != null) {
         final lowerLocation = parsed.location.toLowerCase();
         final lowerDate = parsed.date.toLowerCase();
@@ -104,7 +104,7 @@ class ParserEngine {
     return blocks;
   }
 
-  static BadmintonSession? _parseSingleBlock(String block) {
+  static BadmintonSession? _parseSingleBlock(String block, {String sport = 'Badminton'}) {
     final lines = block.split('\n').map((l) => l.trim()).toList();
     if (lines.isEmpty) return null;
 
@@ -415,6 +415,7 @@ class ParserEngine {
       price: price,
       status: status,
       currency: currency,
+      sport: sport,
     );
   }
 

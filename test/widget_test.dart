@@ -1,8 +1,11 @@
 import 'dart:typed_data';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shuttle_summary/utils/parser_engine.dart';
 import 'package:shuttle_summary/models/session_model.dart';
 import 'package:shuttle_summary/utils/image_compressor.dart';
+import 'package:shuttle_summary/views/main_view.dart';
 
 void main() {
   test('ParserEngine default sessions parsing test', () {
@@ -345,6 +348,29 @@ CLOSED!
     final result = compressReceiptImage(dummyBytes);
     expect(result, isNotNull);
     expect(result.isNotEmpty, true);
+  });
+
+  testWidgets('Renders enticing login page with registered user benefits when not logged in', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({
+      'is_logged_in': false,
+    });
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MainView(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('PLAY PLAY LAH!'), findsWidgets);
+    expect(find.text('WHY SIGN IN? EXCLUSIVE MEMBER BENEFITS'), findsOneWidget);
+    expect(find.text('Live Court Schedules & Availability'), findsOneWidget);
+    expect(find.text('Instant RSVPs & Transparent Queues'), findsOneWidget);
+    expect(find.text('Automated Match Alerts & Reminders'), findsOneWidget);
+    expect(find.text('Dedicated Club Hubs & Multi-Sport Play'), findsOneWidget);
+    expect(find.text('Transparent Fee & Payment Tracking'), findsOneWidget);
+    expect(find.text('Custom Gamer Profile & Privacy Control'), findsOneWidget);
   });
 }
 

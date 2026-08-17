@@ -14,6 +14,9 @@ import '../widgets/schedule_card.dart';
 import '../widgets/platform_image.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/manage_players_view.dart';
+import '../widgets/manage_courts_view.dart';
+import '../models/court_model.dart';
+import '../utils/court_matcher.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../helpers/google_sso.dart';
 import 'package:image_picker/image_picker.dart';
@@ -72,6 +75,9 @@ class _MainViewState extends State<MainView> {
   String _userWhatsapp = '';
   String _clubId = '';
   String _clubName = '';
+  String _clubSport = 'Badminton';
+  String _registerSelectedSport = 'Badminton';
+  List<CourtModel> _courts = [];
   final TextEditingController _clubNameController = TextEditingController();
   List<Map<String, String>> _availableClubs = [];
   String? _selectedClubId;
@@ -90,6 +96,7 @@ class _MainViewState extends State<MainView> {
   final TextEditingController _createMaxPlayersController = TextEditingController(text: '4');
   String _createSelectedStatus = 'draft';
   bool _createSelectedIsPrivate = true;
+  String _createSelectedSport = 'Badminton';
 
   List<String> _notifications = [];
   bool _hasUnreadNotifications = false;
@@ -292,6 +299,7 @@ class _MainViewState extends State<MainView> {
     if (clubId.isNotEmpty) {
       _fetchClubNameOfUser(clubId);
     }
+    _fetchCourtsFromFirestore();
 
     _fetchSchedulesFromFirestore().then((firestoreSchedules) {
       if (mounted) {
@@ -612,8 +620,15 @@ class _MainViewState extends State<MainView> {
       _pastedText = text;
       _rememberSchedule = remember;
       final createdSchedules = _sessions.where((s) => s.firestoreId != null).toList();
-      final parsed = ParserEngine.parse(text);
-      _sessions = [...parsed, ...createdSchedules];
+      final parsed = ParserEngine.parse(text, sport: _clubSport);
+      final autoDetected = parsed.map((s) {
+        final matchedCourt = CourtMatcher.findBestMatch('${s.location} ${s.court}', _courts, sport: _clubSport, minThreshold: 0.70);
+        if (matchedCourt != null) {
+          return s.copyWith(location: matchedCourt.name);
+        }
+        return s;
+      }).toList();
+      _sessions = [...autoDetected, ...createdSchedules];
     });
     _savePreferences();
     
@@ -813,6 +828,52 @@ class _MainViewState extends State<MainView> {
         );
       }
       return;
+    }
+
+    final isLinked = _courts.isEmpty || CourtMatcher.isCourtLinked(session, _courts);
+    if (!isLinked && mounted) {
+      final shouldProceed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: ShuttleTheme.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+            side: BorderSide(color: ShuttleTheme.neonPink, width: 1.5),
+          ),
+          title: Row(
+            children: [
+              Icon(Icons.info_outline, color: ShuttleTheme.neonPink, size: 24),
+              const SizedBox(width: 8),
+              Text(
+                'UNLINKED COURT VENUE',
+                style: TextStyle(color: ShuttleTheme.neonPink, fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+            ],
+          ),
+          content: Text(
+            'This schedule\'s court venue ("${session.location}") is not yet linked to any registered court in Court Management.\n\nYou can edit this schedule now to link it to the correct venue, or proceed saving anyway.',
+            style: TextStyle(color: ShuttleTheme.onBackground),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context, false);
+                _showEditScheduleDialog(session);
+              },
+              child: Text('EDIT SCHEDULE', style: TextStyle(color: ShuttleTheme.neonTeal, fontWeight: FontWeight.bold)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: ShuttleTheme.neonPink,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('SAVE ANYWAY', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      );
+      if (shouldProceed != true) return;
     }
 
     final docId = await _saveScheduleToFirestore(session);
@@ -1300,7 +1361,7 @@ class _MainViewState extends State<MainView> {
                     ),
                   ],
                 ),
-                if (isDesktop)
+                if (isDesktop && _isLoggedIn)
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: _buildDesktopTabs(),
@@ -1342,35 +1403,37 @@ class _MainViewState extends State<MainView> {
                         _showChangelogsDialog();
                       },
                     ),
-                    const SizedBox(width: 16),
-                    IconButton(
-                      icon: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Icon(
-                            Icons.notifications_outlined,
-                            color: ShuttleTheme.onBackground,
-                            size: 24,
-                          ),
-                          if (_isLoggedIn && _hasUnreadNotifications)
-                            Positioned(
-                              right: -2,
-                              top: -2,
-                              child: Container(
-                                width: 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  color: ShuttleTheme.neonPink,
-                                  shape: BoxShape.circle,
+                    if (_isLoggedIn) ...[
+                      const SizedBox(width: 16),
+                      IconButton(
+                        icon: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Icon(
+                              Icons.notifications_outlined,
+                              color: ShuttleTheme.onBackground,
+                              size: 24,
+                            ),
+                            if (_hasUnreadNotifications)
+                              Positioned(
+                                right: -2,
+                                top: -2,
+                                child: Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    color: ShuttleTheme.neonPink,
+                                    shape: BoxShape.circle,
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        onPressed: _showNotificationsDialog,
                       ),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      onPressed: _showNotificationsDialog,
-                    ),
+                    ],
                     const SizedBox(width: 16),
                     GestureDetector(
                       onTap: _showProfileDialog,
@@ -1411,7 +1474,7 @@ class _MainViewState extends State<MainView> {
               ),
             )
           : _buildBody(),
-      bottomNavigationBar: isDesktop
+      bottomNavigationBar: (isDesktop || !_isLoggedIn)
           ? null
           : BottomNavBar(
               currentIndex: _currentTab,
@@ -1441,11 +1504,16 @@ class _MainViewState extends State<MainView> {
         },
         {
           'index': 2,
+          'label': 'Courts',
+          'icon': Icons.stadium_outlined,
+        },
+        {
+          'index': 3,
           'label': 'Manage Club',
           'icon': Icons.admin_panel_settings_outlined,
         },
         {
-          'index': 3,
+          'index': 4,
           'label': 'Payments',
           'icon': Icons.receipt_long_outlined,
         },
@@ -1625,6 +1693,39 @@ class _MainViewState extends State<MainView> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: _registerSelectedSport,
+                      dropdownColor: ShuttleTheme.surfaceContainerLowest,
+                      style: TextStyle(color: ShuttleTheme.onBackground),
+                      decoration: InputDecoration(
+                        labelText: 'Club Sports Category',
+                        labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
+                        enabledBorder: OutlineInputBorder(
+                          borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderSide: BorderSide(color: ShuttleTheme.neonPink),
+                        ),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'Badminton', child: Text('Badminton')),
+                        DropdownMenuItem(value: 'Pickleball', child: Text('Pickleball')),
+                        DropdownMenuItem(value: 'Tennis', child: Text('Tennis')),
+                        DropdownMenuItem(value: 'Squash', child: Text('Squash')),
+                        DropdownMenuItem(value: 'Table Tennis', child: Text('Table Tennis')),
+                        DropdownMenuItem(value: 'Basketball', child: Text('Basketball')),
+                        DropdownMenuItem(value: 'Volleyball', child: Text('Volleyball')),
+                        DropdownMenuItem(value: 'Padel', child: Text('Padel')),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          setStateScreen(() {
+                            _registerSelectedSport = val;
+                          });
+                        }
+                      },
+                    ),
                     const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,
@@ -1650,7 +1751,7 @@ class _MainViewState extends State<MainView> {
                           setStateScreen(() {
                             _isRegisteringClub = true;
                           });
-                          final clubId = await _createClubInFirestore(name);
+                          final clubId = await _createClubInFirestore(name, sport: _registerSelectedSport);
                           if (clubId != null) {
                             final success = await _updateFirestoreUserRoleAndClub(_loginEmail!, 'Admin', clubId);
                             if (success) {
@@ -1661,6 +1762,7 @@ class _MainViewState extends State<MainView> {
                                 _userRole = 'Admin';
                                 _clubId = clubId;
                                 _clubName = name;
+                                _clubSport = _registerSelectedSport;
                               });
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
@@ -1830,8 +1932,511 @@ class _MainViewState extends State<MainView> {
     );
   }
 
+  Widget _buildEnticingLoginPage() {
+    final bool hasPendingInvite = widget.initialInviteClubId.isNotEmpty || widget.initialInviteEmail.isNotEmpty;
+    
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(
+        horizontal: ShuttleTheme.marginMobile,
+        vertical: 20,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 1. Pending Invite Banner (if applicable)
+          if (hasPendingInvite) ...[
+            Container(
+              margin: const EdgeInsets.only(bottom: 20),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    ShuttleTheme.neonYellow.withValues(alpha: 0.15),
+                    ShuttleTheme.neonTeal.withValues(alpha: 0.1),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+                border: Border.all(
+                  color: ShuttleTheme.neonYellow.withValues(alpha: 0.6),
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: ShuttleTheme.neonYellow.withValues(alpha: 0.1),
+                    blurRadius: 12,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: ShuttleTheme.neonYellow.withValues(alpha: 0.2),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.mail_rounded, color: ShuttleTheme.neonYellow, size: 24),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'CLUB INVITATION WAITING!',
+                          style: ShuttleTheme.labelCaps.copyWith(
+                            color: ShuttleTheme.neonYellow,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.1,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'You were invited to join a club! Sign in with Google below to accept and gain instant access to your club schedule.',
+                          style: ShuttleTheme.bodySm.copyWith(
+                            color: ShuttleTheme.onBackground.withValues(alpha: 0.9),
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          // 2. Hero Section
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  ShuttleTheme.surfaceContainerLowest,
+                  ShuttleTheme.surfaceContainerLow,
+                ],
+              ),
+              borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+              border: Border.all(
+                color: ShuttleTheme.neonPink.withValues(alpha: 0.35),
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: ShuttleTheme.neonPink.withValues(alpha: 0.08),
+                  blurRadius: 20,
+                  spreadRadius: 2,
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                // Top Icon Badge
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        ShuttleTheme.neonPink.withValues(alpha: 0.3),
+                        ShuttleTheme.neonTeal.withValues(alpha: 0.2),
+                      ],
+                    ),
+                    border: Border.all(
+                      color: ShuttleTheme.neonPink,
+                      width: 2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: ShuttleTheme.neonPink.withValues(alpha: 0.35),
+                        blurRadius: 14,
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Icon(
+                      Icons.sports_tennis_rounded,
+                      color: ShuttleTheme.neonPink,
+                      size: 32,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'PLAY PLAY LAH!',
+                  textAlign: TextAlign.center,
+                  style: ShuttleTheme.headlineLg.copyWith(
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.5,
+                    color: ShuttleTheme.onBackground,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Your All-In-One Racket Sports & Court Schedule Companion',
+                  textAlign: TextAlign.center,
+                  style: ShuttleTheme.bodyMd.copyWith(
+                    color: ShuttleTheme.neonTeal,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Only registered members can view live court sessions, reserve slots, join club rosters, and receive instant match alerts.',
+                  textAlign: TextAlign.center,
+                  style: ShuttleTheme.bodySm.copyWith(
+                    color: ShuttleTheme.onBackground.withValues(alpha: 0.75),
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+
+          // 3. Fast Sign-In Card (Prominent CTA)
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: ShuttleTheme.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+              border: Border.all(
+                color: ShuttleTheme.neonTeal.withValues(alpha: 0.5),
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: ShuttleTheme.neonTeal.withValues(alpha: 0.12),
+                  blurRadius: 16,
+                  spreadRadius: 1,
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.lock_open_rounded, color: ShuttleTheme.neonTeal, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      'SIGN IN TO GET STARTED',
+                      style: ShuttleTheme.headlineSm.copyWith(
+                        color: ShuttleTheme.neonTeal,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 16,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Sign in with your Google account for instant one-tap access. No passwords required.',
+                  style: ShuttleTheme.bodySm.copyWith(
+                    color: ShuttleTheme.onBackground.withValues(alpha: 0.7),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                if (kIsWeb) ...[
+                  Container(
+                    height: 46,
+                    alignment: Alignment.center,
+                    child: const HtmlElementView(viewType: 'google-signin-button'),
+                  ),
+                  if (_googleClientId.contains('xxxxxx')) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: ShuttleTheme.neonYellow.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                        border: Border.all(color: ShuttleTheme.neonYellow.withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.warning_amber_rounded, color: ShuttleTheme.neonYellow, size: 16),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Default placeholder Client ID is active. Configure your valid Client ID inside the root .env file and relaunch the app to avoid 401 errors. Make sure to add "${getPlatformOrigin()}" to your Authorized JavaScript Origins.',
+                              style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.neonYellow, fontSize: 10),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ] else ...[
+                  _buildSSOButton(
+                    provider: 'Google Sign In',
+                    icon: Icons.g_mobiledata,
+                    color: ShuttleTheme.neonYellow,
+                    onTap: () => _handleMockLogin('Google', 'Google Player'),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.verified_user_outlined, size: 14, color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
+                    const SizedBox(width: 6),
+                    Text(
+                      '100% Free • Safe Google SSO • Instant Activation',
+                      style: ShuttleTheme.bodySm.copyWith(
+                        fontSize: 11,
+                        color: ShuttleTheme.onBackground.withValues(alpha: 0.55),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 28),
+
+          // 4. Enticing Registered User Benefits Showcase
+          Row(
+            children: [
+              Container(
+                width: 4,
+                height: 20,
+                decoration: BoxDecoration(
+                  color: ShuttleTheme.neonPink,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'WHY SIGN IN? EXCLUSIVE MEMBER BENEFITS',
+                style: ShuttleTheme.labelCaps.copyWith(
+                  color: ShuttleTheme.neonPink,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 13,
+                  letterSpacing: 1.1,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Benefits List
+          _buildBenefitItem(
+            icon: Icons.calendar_month_rounded,
+            color: ShuttleTheme.neonPink,
+            title: 'Live Court Schedules & Availability',
+            description: 'View real-time court schedules, assigned slot times, location details, and open player vacancies across all your sports clubs.',
+          ),
+          const SizedBox(height: 12),
+          _buildBenefitItem(
+            icon: Icons.touch_app_rounded,
+            color: ShuttleTheme.neonTeal,
+            title: 'Instant RSVPs & Transparent Queues',
+            description: 'Claim your court spot with a single tap or join waitlists. No more double bookings or messy WhatsApp text-based lists.',
+          ),
+          const SizedBox(height: 12),
+          _buildBenefitItem(
+            icon: Icons.notifications_active_rounded,
+            color: ShuttleTheme.neonYellow,
+            title: 'Automated Match Alerts & Reminders',
+            description: 'Receive proactive match alerts and WhatsApp notifications for upcoming sessions so you never miss a game.',
+          ),
+          const SizedBox(height: 12),
+          _buildBenefitItem(
+            icon: Icons.groups_rounded,
+            color: ShuttleTheme.neonTeal,
+            title: 'Dedicated Club Hubs & Multi-Sport Play',
+            description: 'Join badminton, pickleball, tennis, squash, and padel clubs with private rosters and custom court setups.',
+          ),
+          const SizedBox(height: 12),
+          _buildBenefitItem(
+            icon: Icons.qr_code_2_rounded,
+            color: ShuttleTheme.neonPink,
+            title: 'Transparent Fee & Payment Tracking',
+            description: 'Easily track session rates, scan organizer DuitNow/bank QR codes directly, and view verified payment statuses.',
+          ),
+          const SizedBox(height: 12),
+          _buildBenefitItem(
+            icon: Icons.badge_rounded,
+            color: ShuttleTheme.neonYellow,
+            title: 'Custom Gamer Profile & Privacy Control',
+            description: 'Set your in-game nickname, choose your favorite cyber/dark UI theme, and keep your email completely private from other players.',
+          ),
+
+          const SizedBox(height: 28),
+
+          // 5. Theme Preview & Switcher
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: ShuttleTheme.surfaceContainerLowest.withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(ShuttleTheme.radiusLarge),
+              border: Border.all(
+                color: ShuttleTheme.onBackground.withValues(alpha: 0.12),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.palette_outlined, size: 18, color: ShuttleTheme.neonTeal),
+                    const SizedBox(width: 8),
+                    Text(
+                      'PREVIEW APP THEMES',
+                      style: ShuttleTheme.labelCaps.copyWith(
+                        color: ShuttleTheme.neonTeal,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _buildThemeChip('Cyber Glow', ShuttleThemeMode.cyber, ShuttleTheme.neonPink),
+                    _buildThemeChip('Dark Mode', ShuttleThemeMode.dark, ShuttleTheme.neonTeal),
+                    _buildThemeChip('Plain (Light)', ShuttleThemeMode.plain, ShuttleTheme.neonYellow),
+                    _buildThemeChip('High Contrast', ShuttleThemeMode.contrast, Colors.white),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+
+          // Footer
+          Center(
+            child: TextButton.icon(
+              onPressed: _showChangelogsDialog,
+              icon: Icon(Icons.history_rounded, size: 16, color: ShuttleTheme.onBackground.withValues(alpha: 0.6)),
+              label: Text(
+                'View Latest Updates & Changelog',
+                style: ShuttleTheme.bodySm.copyWith(
+                  color: ShuttleTheme.onBackground.withValues(alpha: 0.6),
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBenefitItem({
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String description,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: ShuttleTheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+        border: Border.all(
+          color: color.withValues(alpha: 0.25),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: color.withValues(alpha: 0.3),
+              ),
+            ),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: ShuttleTheme.bodyMd.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: ShuttleTheme.onBackground,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  description,
+                  style: ShuttleTheme.bodySm.copyWith(
+                    color: ShuttleTheme.onBackground.withValues(alpha: 0.7),
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildThemeChip(String label, ShuttleThemeMode mode, Color activeColor) {
+    final bool isSelected = ShuttleTheme.currentMode == mode;
+    return InkWell(
+      onTap: () async {
+        setState(() {
+          ShuttleTheme.currentMode = mode;
+        });
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('app_theme_mode', mode.name);
+      },
+      borderRadius: BorderRadius.circular(ShuttleTheme.radiusFull),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected ? activeColor.withValues(alpha: 0.2) : ShuttleTheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(ShuttleTheme.radiusFull),
+          border: Border.all(
+            color: isSelected ? activeColor : ShuttleTheme.onBackground.withValues(alpha: 0.2),
+            width: isSelected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isSelected) ...[
+              Icon(Icons.check_circle, size: 14, color: activeColor),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              label,
+              style: ShuttleTheme.bodySm.copyWith(
+                color: isSelected ? activeColor : ShuttleTheme.onBackground.withValues(alpha: 0.8),
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildBody() {
-    if (_isLoggedIn && _userRole == 'Player' && (_clubId.isEmpty || _memberRequest)) {
+    if (!_isLoggedIn) {
+      return _buildEnticingLoginPage();
+    }
+    if (_userRole == 'Player' && (_clubId.isEmpty || _memberRequest)) {
       return _buildClubRegistrationScreen();
     }
     if (_userRole == 'Admin') {
@@ -1841,12 +2446,24 @@ class _MainViewState extends State<MainView> {
         case 1:
           return _buildCreateScheduleScreen();
         case 2:
+          return ManageCourtsView(
+            firebaseApiKey: _firebaseApiKey,
+            onSessionExpired: _forceLogoutDeletedUser,
+            clubId: _clubId,
+            clubSport: _clubSport,
+            onCourtsUpdated: (updated) {
+              setState(() {
+                _courts = updated;
+              });
+            },
+          );
+        case 3:
           return ManagePlayersView(
             firebaseApiKey: _firebaseApiKey,
             onSessionExpired: _forceLogoutDeletedUser,
             clubId: _clubId,
           );
-        case 3:
+        case 4:
           return _buildPaymentsTab();
         default:
           return _buildScheduleTab();
@@ -1954,6 +2571,35 @@ class _MainViewState extends State<MainView> {
                     ),
                   ),
                   const SizedBox(height: 16),
+                  if (_courts.isNotEmpty) ...[
+                    DropdownButtonFormField<String>(
+                      dropdownColor: ShuttleTheme.surfaceContainerLowest,
+                      style: TextStyle(color: ShuttleTheme.onBackground),
+                      decoration: InputDecoration(
+                        labelText: 'Select Registered Court Venue (Optional)',
+                        labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
+                        prefixIcon: Icon(Icons.stadium_outlined, color: ShuttleTheme.neonTeal),
+                        enabledBorder: OutlineInputBorder(
+                          borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                        ),
+                      ),
+                      items: [
+                        const DropdownMenuItem(value: '', child: Text('-- Custom / Other Venue --')),
+                        ..._courts.map((c) => DropdownMenuItem(value: c.name, child: Text(c.name))),
+                      ],
+                      onChanged: (val) {
+                        if (val != null && val.isNotEmpty) {
+                          setStateScreen(() {
+                            _createLocationController.text = val;
+                          });
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   TextField(
                     controller: _createLocationController,
                     style: TextStyle(color: ShuttleTheme.onBackground),
@@ -2137,6 +2783,7 @@ class _MainViewState extends State<MainView> {
                           status: _createSelectedStatus,
                           currency: _createSelectedCurrency,
                           isPrivate: _createSelectedIsPrivate,
+                          sport: _clubSport,
                         );
 
                         final docId = await _saveScheduleToFirestore(newSession);
@@ -4584,12 +5231,16 @@ class _MainViewState extends State<MainView> {
     String selectedStatus = (session.status == 'draft') ? 'draft' : 'released';
     String selectedCurrency = session.currency;
     bool selectedIsPrivate = session.isPrivate;
+    String selectedSport = session.sport.isNotEmpty ? session.sport : (_clubSport.isNotEmpty ? _clubSport : 'Badminton');
 
     showDialog(
       context: context,
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setStateDialog) {
+            final bestMatch = CourtMatcher.findBestMatch('${locationController.text} ${courtController.text}', _courts, sport: selectedSport);
+            final isExactLinked = bestMatch != null && locationController.text.trim().toLowerCase() == bestMatch.name.trim().toLowerCase();
+
             return AlertDialog(
               backgroundColor: ShuttleTheme.surfaceContainerLowest,
               surfaceTintColor: ShuttleTheme.surfaceContainerLowest,
@@ -4616,11 +5267,80 @@ class _MainViewState extends State<MainView> {
                 ],
               ),
               content: SizedBox(
-                width: 400,
+                width: 420,
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (bestMatch != null && !isExactLinked) ...[
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: ShuttleTheme.neonTeal.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusDefault),
+                            border: Border.all(color: ShuttleTheme.neonTeal.withValues(alpha: 0.4)),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.lightbulb_outline, color: ShuttleTheme.neonTeal, size: 20),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Is this the court you want to use?', style: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.7), fontSize: 11)),
+                                    Text(bestMatch.name, style: TextStyle(color: ShuttleTheme.neonTeal, fontWeight: FontWeight.bold, fontSize: 13)),
+                                  ],
+                                ),
+                              ),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: ShuttleTheme.neonTeal,
+                                  foregroundColor: Colors.black,
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  minimumSize: const Size(0, 28),
+                                ),
+                                onPressed: () {
+                                  setStateDialog(() {
+                                    locationController.text = bestMatch.name;
+                                  });
+                                },
+                                child: const Text('Apply', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (_courts.isNotEmpty) ...[
+                        DropdownButtonFormField<String>(
+                          dropdownColor: ShuttleTheme.surfaceContainerLowest,
+                          style: TextStyle(color: ShuttleTheme.onBackground),
+                          decoration: InputDecoration(
+                            labelText: 'Link to Court Venue (Optional)',
+                            labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
+                            prefixIcon: Icon(Icons.stadium_outlined, color: ShuttleTheme.neonTeal),
+                            enabledBorder: OutlineInputBorder(
+                              borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                            ),
+                          ),
+                          items: [
+                            const DropdownMenuItem(value: '', child: Text('-- Custom / Other Venue --')),
+                            ..._courts.map((c) => DropdownMenuItem(value: c.name, child: Text(c.name))),
+                          ],
+                          onChanged: (val) {
+                            if (val != null && val.isNotEmpty) {
+                              setStateDialog(() {
+                                locationController.text = val;
+                              });
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       TextField(
                         controller: dateController,
                         readOnly: true,
@@ -4824,6 +5544,39 @@ class _MainViewState extends State<MainView> {
                         },
                       ),
                       const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        value: selectedSport,
+                        dropdownColor: ShuttleTheme.surfaceContainerLowest,
+                        style: TextStyle(color: ShuttleTheme.onBackground),
+                        decoration: InputDecoration(
+                          labelText: 'Sport Category',
+                          labelStyle: TextStyle(color: ShuttleTheme.onBackground.withValues(alpha: 0.5)),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.onBackground.withValues(alpha: 0.2)),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: ShuttleTheme.neonTeal),
+                          ),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'Badminton', child: Text('Badminton')),
+                          DropdownMenuItem(value: 'Pickleball', child: Text('Pickleball')),
+                          DropdownMenuItem(value: 'Tennis', child: Text('Tennis')),
+                          DropdownMenuItem(value: 'Squash', child: Text('Squash')),
+                          DropdownMenuItem(value: 'Table Tennis', child: Text('Table Tennis')),
+                          DropdownMenuItem(value: 'Basketball', child: Text('Basketball')),
+                          DropdownMenuItem(value: 'Volleyball', child: Text('Volleyball')),
+                          DropdownMenuItem(value: 'Padel', child: Text('Padel')),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setStateDialog(() {
+                              selectedSport = val;
+                            });
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 12),
                       SwitchListTile(
                         title: Text(
                           'Private Schedule (Club Members Only)',
@@ -4898,6 +5651,7 @@ class _MainViewState extends State<MainView> {
                       status: selectedStatus,
                       currency: selectedCurrency,
                       isPrivate: selectedIsPrivate,
+                      sport: selectedSport,
                     );
 
                     setState(() {
@@ -5535,13 +6289,13 @@ class _MainViewState extends State<MainView> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'OPTIONAL SIGN IN',
+                            'SIGN IN WITH GOOGLE',
                             style: ShuttleTheme.bodyMd.copyWith(fontWeight: FontWeight.w900, color: ShuttleTheme.neonTeal),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Sync your profile stats and easily reserve court slots with other local players.',
-                            style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground.withOpacity(0.7)),
+                            'Sign in with your Google account to access your sports clubs, live court schedules, and RSVPs.',
+                            style: ShuttleTheme.bodySm.copyWith(color: ShuttleTheme.onBackground.withValues(alpha: 0.7)),
                           ),
                           const SizedBox(height: 16),
                           if (kIsWeb) ...[
@@ -6631,7 +7385,7 @@ class _MainViewState extends State<MainView> {
     return [];
   }
 
-  Future<String?> _createClubInFirestore(String name) async {
+  Future<String?> _createClubInFirestore(String name, {String sport = 'Badminton'}) async {
     try {
       final docId = DateTime.now().millisecondsSinceEpoch.toString();
       final response = await http.post(
@@ -6646,6 +7400,9 @@ class _MainViewState extends State<MainView> {
             },
             'name': {
               'stringValue': name
+            },
+            'sport': {
+              'stringValue': sport
             },
             'adminEmail': {
               'stringValue': _loginEmail ?? ''
@@ -6665,6 +7422,29 @@ class _MainViewState extends State<MainView> {
       print("Error creating club in Firestore: $e");
     }
     return null;
+  }
+
+  Future<void> _fetchCourtsFromFirestore() async {
+    try {
+      final response = await http.get(Uri.parse(
+        'https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/courts?key=$_firebaseApiKey'
+      )).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final docs = data['documents'] as List<dynamic>?;
+        if (docs != null) {
+          final loaded = docs.map((d) => CourtModel.fromFirestoreDoc(d as Map<String, dynamic>)).toList();
+          loaded.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+          if (mounted) {
+            setState(() {
+              _courts = loaded;
+            });
+          }
+        }
+      }
+    } catch (e) {
+      print("Error fetching courts: $e");
+    }
   }
 
   Future<List<Map<String, String>>> _fetchClubsFromFirestore() async {
@@ -6700,6 +7480,7 @@ class _MainViewState extends State<MainView> {
     if (clubId.isEmpty) {
       setState(() {
         _clubName = '';
+        _clubSport = 'Badminton';
       });
       return;
     }
@@ -6713,8 +7494,26 @@ class _MainViewState extends State<MainView> {
         final name = (fields != null && fields['name'] != null)
             ? (fields['name']['stringValue'] as String? ?? 'Unnamed Club')
             : 'Unnamed Club';
+        final sport = (fields != null && fields['sport'] != null)
+            ? (fields['sport']['stringValue'] as String? ?? 'Badminton')
+            : 'Badminton';
+
+        // Auto-tag current clubs without sport as Badminton in Firestore
+        if (fields != null && fields['sport'] == null) {
+          http.patch(
+            Uri.parse('https://firestore.googleapis.com/v1/projects/project-que-bf45e/databases/(default)/documents/clubs/$clubId?updateMask.fieldPaths=sport&key=$_firebaseApiKey'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'fields': {
+                'sport': {'stringValue': 'Badminton'}
+              }
+            }),
+          ).catchError((_) => http.Response('', 500));
+        }
+
         setState(() {
           _clubName = name;
+          _clubSport = sport;
         });
       } else {
         setState(() {

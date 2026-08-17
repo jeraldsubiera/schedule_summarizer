@@ -24,7 +24,6 @@ class _ManagePlayersViewState extends State<ManagePlayersView> {
   List<Map<String, String>> _users = [];
   bool _isLoading = true;
   final _emailController = TextEditingController();
-  final String _selectedAddRole = 'Player';
   String _currentUserEmail = '';
 
   String? _pendingDeleteEmail;

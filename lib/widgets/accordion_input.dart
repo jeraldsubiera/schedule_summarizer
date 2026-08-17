@@ -32,12 +32,10 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
   late Animation<double> _expandAnimation;
   bool _isExpanded = false;
   late TextEditingController _textController;
-  bool _remember = false;
 
   @override
   void initState() {
     super.initState();
-    _remember = widget.initialRemember;
     _textController = TextEditingController(text: widget.initialText);
 
     _animationController = AnimationController(
@@ -70,9 +68,6 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
     super.didUpdateWidget(oldWidget);
     if (widget.initialText != oldWidget.initialText) {
       _textController.text = widget.initialText;
-    }
-    if (widget.initialRemember != oldWidget.initialRemember) {
-      _remember = widget.initialRemember;
     }
   }
 
@@ -107,7 +102,6 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
   void _clearSchedule() {
     setState(() {
       _textController.clear();
-      _remember = false;
     });
     if (widget.onClear != null) {
       widget.onClear!();
