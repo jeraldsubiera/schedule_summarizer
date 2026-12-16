@@ -42,6 +42,8 @@ class MainView extends StatefulWidget {
 }
 
 class _MainViewState extends State<MainView> {
+  // Temporarily hide Create New Schedule tab and show Paste Schedule in this section.
+  final bool _showCreateScheduleTab = false;
   int _currentTab = 0;
   List<BadmintonSession> _sessions = [];
   String _searchQuery = '';
@@ -1479,6 +1481,7 @@ class _MainViewState extends State<MainView> {
           : BottomNavBar(
               currentIndex: _currentTab,
               isAdmin: _userRole == 'Admin',
+              showCreateScheduleTab: _showCreateScheduleTab,
               onTap: (index) {
                 setState(() {
                   _currentTab = index;
@@ -1497,11 +1500,18 @@ class _MainViewState extends State<MainView> {
         'icon': Icons.calendar_today_outlined,
       },
       if (isAdmin) ...[
-        {
-          'index': 1,
-          'label': 'Create Schedule',
-          'icon': Icons.add_box_outlined,
-        },
+        if (_showCreateScheduleTab)
+          {
+            'index': 1,
+            'label': 'Create Schedule',
+            'icon': Icons.add_box_outlined,
+          }
+        else
+          {
+            'index': 1,
+            'label': 'Paste Schedule',
+            'icon': Icons.content_paste_outlined,
+          },
         {
           'index': 2,
           'label': 'Courts',
@@ -2444,7 +2454,9 @@ class _MainViewState extends State<MainView> {
         case 0:
           return _buildScheduleTab();
         case 1:
-          return _buildCreateScheduleScreen();
+          return _showCreateScheduleTab
+              ? _buildCreateScheduleScreen()
+              : _buildPasteScheduleScreen();
         case 2:
           return ManageCourtsView(
             firebaseApiKey: _firebaseApiKey,
@@ -2480,6 +2492,30 @@ class _MainViewState extends State<MainView> {
           return _buildScheduleTab();
       }
     }
+  }
+
+  Widget _buildPasteScheduleScreen() {
+    return ListView(
+      padding: const EdgeInsets.all(ShuttleTheme.marginMobile),
+      children: [
+        Text(
+          'PASTE SCHEDULE',
+          style: ShuttleTheme.headlineMd.copyWith(
+            color: ShuttleTheme.neonPink,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        const SizedBox(height: ShuttleTheme.md),
+        AccordionInput(
+          onProcess: _processPastedSchedule,
+          onClear: _clearSchedule,
+          initialText: _pastedText,
+          initialRemember: _rememberSchedule,
+          isLoggedIn: _hasWriteAccess,
+          initiallyExpanded: true,
+        ),
+      ],
+    );
   }
 
   Widget _buildCreateScheduleScreen() {
@@ -3628,15 +3664,6 @@ class _MainViewState extends State<MainView> {
     return ListView(
       padding: const EdgeInsets.all(ShuttleTheme.marginMobile),
       children: [
-        AccordionInput(
-          onProcess: _processPastedSchedule,
-          onClear: _clearSchedule,
-          initialText: _pastedText,
-          initialRemember: _rememberSchedule,
-          isLoggedIn: _hasWriteAccess,
-        ),
-        const SizedBox(height: ShuttleTheme.md),
-
         if (hasSessionTodayUpcoming) ...[
           Container(
             padding: const EdgeInsets.all(12),

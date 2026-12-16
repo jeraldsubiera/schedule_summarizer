@@ -12,6 +12,7 @@ class AccordionInput extends StatefulWidget {
   final String initialText;
   final bool initialRemember;
   final bool isLoggedIn;
+  final bool initiallyExpanded;
 
   const AccordionInput({
     super.key,
@@ -20,6 +21,7 @@ class AccordionInput extends StatefulWidget {
     this.initialText = '',
     this.initialRemember = false,
     this.isLoggedIn = false,
+    this.initiallyExpanded = false,
   });
 
   @override
@@ -36,11 +38,13 @@ class _AccordionInputState extends State<AccordionInput> with SingleTickerProvid
   @override
   void initState() {
     super.initState();
+    _isExpanded = widget.initiallyExpanded;
     _textController = TextEditingController(text: widget.initialText);
 
     _animationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 300),
+      value: _isExpanded ? 1.0 : 0.0,
     );
 
     _chevronRotation = Tween<double>(begin: 0.0, end: 0.5).animate(

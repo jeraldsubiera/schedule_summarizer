@@ -5,12 +5,14 @@ class BottomNavBar extends StatelessWidget {
   final int currentIndex;
   final Function(int index) onTap;
   final bool isAdmin;
+  final bool showCreateScheduleTab;
 
   const BottomNavBar({
     super.key,
     required this.currentIndex,
     required this.onTap,
     this.isAdmin = false,
+    this.showCreateScheduleTab = false,
   });
 
   @override
@@ -35,12 +37,20 @@ class BottomNavBar extends StatelessWidget {
               label: 'Schedule',
             ),
             if (isAdmin) ...[
-              _buildNavItem(
-                index: 1,
-                icon: Icons.add_box_outlined,
-                activeIcon: Icons.add_box,
-                label: 'Create Schedule',
-              ),
+              if (showCreateScheduleTab)
+                _buildNavItem(
+                  index: 1,
+                  icon: Icons.add_box_outlined,
+                  activeIcon: Icons.add_box,
+                  label: 'Create Schedule',
+                )
+              else
+                _buildNavItem(
+                  index: 1,
+                  icon: Icons.content_paste_outlined,
+                  activeIcon: Icons.content_paste,
+                  label: 'Paste Schedule',
+                ),
               _buildNavItem(
                 index: 2,
                 icon: Icons.stadium_outlined,

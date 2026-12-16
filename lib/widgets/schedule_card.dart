@@ -431,77 +431,58 @@ class _ScheduleCardState extends State<ScheduleCard> {
                 horizontal: ShuttleTheme.md,
                 vertical: ShuttleTheme.md,
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Date header
-                        Row(
+                  // Session info container
+                  Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: ShuttleTheme.surfaceContainerLow.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                    border: Border.all(color: ShuttleTheme.outline.withValues(alpha: 0.3)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                        // Date & time row
+                        Wrap(
+                          spacing: 16,
+                          runSpacing: 6,
                           children: [
-                            Text(
-                              session.date,
-                              style: ShuttleTheme.bodyLg.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: ShuttleTheme.onBackground,
-                                letterSpacing: 0.2,
-                              ),
-                            ),
-                            if (widget.isAdmin) ...[
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                onTap: () {
-                                  if (widget.onEditPressed != null) {
-                                    widget.onEditPressed!(session);
-                                  }
-                                },
-                                child: Icon(
-                                  Icons.edit,
-                                  size: 16,
-                                  color: ShuttleTheme.neonTeal,
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.calendar_today_outlined, size: 16, color: ShuttleTheme.neonPink),
+                                const SizedBox(width: 6),
+                                Text(
+                                  session.date,
+                                  style: ShuttleTheme.bodyMd.copyWith(
+                                    color: ShuttleTheme.onBackground.withValues(alpha: 0.9),
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                onTap: () {
-                                  if (widget.onDeletePressed != null) {
-                                    widget.onDeletePressed!(session);
-                                  }
-                                },
-                                child: Icon(
-                                  Icons.delete_outline,
-                                  size: 16,
-                                  color: ShuttleTheme.neonPink,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        
-                        // Time row
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.schedule_outlined,
-                              size: 16,
-                              color: ShuttleTheme.neonYellow,
+                              ],
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              session.time,
-                              style: ShuttleTheme.bodyMd.copyWith(
-                                color: ShuttleTheme.onBackground.withValues(alpha: 0.9),
-                                fontWeight: FontWeight.w600,
-                              ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.schedule_outlined, size: 16, color: ShuttleTheme.neonYellow),
+                                const SizedBox(width: 6),
+                                Text(
+                                  session.time,
+                                  style: ShuttleTheme.bodyMd.copyWith(
+                                    color: ShuttleTheme.onBackground.withValues(alpha: 0.9),
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
                         const SizedBox(height: 6),
-                        
+
                         // Location row
                         Row(
                           children: [
@@ -546,7 +527,134 @@ class _ScheduleCardState extends State<ScheduleCard> {
                             ],
                           ),
                         ],
-
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                        Container(
+                          
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 6, horizontal: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: badgeColor,
+                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                            boxShadow: [
+                              BoxShadow(
+                                color: badgeColor.withValues(alpha: 0.3),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              )
+                            ],
+                          ),
+                          child: _buildHighlightedText(
+                            text: session.court.toUpperCase(),
+                            query: widget.searchQuery,
+                            baseStyle: ShuttleTheme.labelCaps.copyWith(
+                              color: badgeTextColor,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w900,
+                            ),
+                            highlightStyle: ShuttleTheme.labelCaps.copyWith(
+                              color: badgeTextColor,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w900,
+                              backgroundColor: badgeTextColor.withValues(alpha: 0.25),
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ),
+                                                Container(
+                          
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 6, horizontal: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: ShuttleTheme.neonTeal.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                            border: Border.all(
+                              color: ShuttleTheme.neonTeal.withValues(alpha: 0.6),
+                              width: 1.0,
+                            ),
+                          ),
+                          child: Text(
+                            '${session.players.where((p) => p.isNotEmpty).length}/${session.maxPlayers > 0 ? session.maxPlayers : 4} PLAYERS',
+                            style: ShuttleTheme.labelCaps.copyWith(
+                              color: ShuttleTheme.neonTeal,
+                              fontSize: 8,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        if (!session.isPrivate) ...[
+                                                    Container(
+                            
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 6, horizontal: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: ShuttleTheme.neonYellow.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                              border: Border.all(
+                                color: ShuttleTheme.neonYellow.withValues(alpha: 0.6),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Text(
+                              'PUBLIC',
+                              style: ShuttleTheme.labelCaps.copyWith(
+                                color: ShuttleTheme.neonYellow,
+                                fontSize: 8,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ],
+                          ],
+                        ),
+                        if (widget.isLoggedIn) ...[
+                          const SizedBox(height: 10),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.info_outline,
+                                  size: 12,
+                                  color: ShuttleTheme.onBackground.withValues(alpha: 0.4),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'To join the roster, tap any (Open) slot.',
+                                    style: ShuttleTheme.bodySm.copyWith(
+                                      color: ShuttleTheme.onBackground.withValues(alpha: 0.5),
+                                      fontSize: 10,
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                    ],
+                  ),
+                  ),
+                  const SizedBox(height: 10),
+                  // Players roster container
+                  Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: ShuttleTheme.surfaceContainerLow.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
+                    border: Border.all(color: ShuttleTheme.outline.withValues(alpha: 0.3)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                         // Roster Display (Smart Enhancement)
                         if (session.players.isNotEmpty) ...[
                           const SizedBox(height: 10),
@@ -824,188 +932,10 @@ class _ScheduleCardState extends State<ScheduleCard> {
                               ),
                           ],
                         ),
-                      ],
-                    ),
-                  ),
-                  
-                  // Court & Status Badges (Stretched to equal width)
-                  SizedBox(
-                    width: 120,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Container(
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: badgeColor,
-                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                            boxShadow: [
-                              BoxShadow(
-                                color: badgeColor.withValues(alpha: 0.3),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              )
-                            ],
-                          ),
-                          child: _buildHighlightedText(
-                            text: session.court.toUpperCase(),
-                            query: widget.searchQuery,
-                            baseStyle: ShuttleTheme.labelCaps.copyWith(
-                              color: badgeTextColor,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w900,
-                            ),
-                            highlightStyle: ShuttleTheme.labelCaps.copyWith(
-                              color: badgeTextColor,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w900,
-                              backgroundColor: badgeTextColor.withValues(alpha: 0.25),
-                              decoration: TextDecoration.underline,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: ShuttleTheme.neonTeal.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                            border: Border.all(
-                              color: ShuttleTheme.neonTeal.withValues(alpha: 0.6),
-                              width: 1.0,
-                            ),
-                          ),
-                          child: Text(
-                            '${session.players.where((p) => p.isNotEmpty).length}/${session.maxPlayers > 0 ? session.maxPlayers : 4} PLAYERS',
-                            style: ShuttleTheme.labelCaps.copyWith(
-                              color: ShuttleTheme.neonTeal,
-                              fontSize: 8,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
-                        if (!session.isPrivate) ...[
-                          const SizedBox(height: 8),
-                          Container(
-                            alignment: Alignment.center,
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: ShuttleTheme.neonYellow.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                              border: Border.all(
-                                color: ShuttleTheme.neonYellow.withValues(alpha: 0.6),
-                                width: 1.0,
-                              ),
-                            ),
-                            child: Text(
-                              'PUBLIC',
-                              style: ShuttleTheme.labelCaps.copyWith(
-                                color: ShuttleTheme.neonYellow,
-                                fontSize: 8,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                        ],
-                        if (widget.isAdmin) ...[
-                          if (widget.isAdmin && !widget.isStoredOnFirestore && session.firestoreId == null) ...[
-                            const SizedBox(height: 6),
-                            ElevatedButton(
-                              onPressed: widget.onAddSchedulePressed,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: ShuttleTheme.neonYellow,
-                                foregroundColor: Colors.black,
-                                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-                                minimumSize: const Size(130, 32),
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(ShuttleTheme.radiusSmall),
-                                ),
-                              ),
-                              child: Text(
-                                'SAVE SCHEDULE',
-                                style: ShuttleTheme.labelCaps.copyWith(
-                                  color: Colors.black,
-                                  fontSize: 8,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                          if (widget.isAdmin) ...[
-                            const SizedBox(height: 6),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'RELEASED',
-                                  style: ShuttleTheme.labelCaps.copyWith(
-                                    color: session.status == 'released'
-                                        ? ShuttleTheme.neonTeal
-                                        : ShuttleTheme.onBackground.withValues(alpha: 0.5),
-                                    fontSize: 8,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                SizedBox(
-                                  height: 20,
-                                  child: Transform.scale(
-                                    scale: 0.75,
-                                    child: Switch(
-                                      value: session.status == 'released',
-                                      onChanged: widget.onToggleStatusPressed != null
-                                          ? (_) => widget.onToggleStatusPressed!()
-                                          : null,
-                                      activeColor: ShuttleTheme.neonTeal,
-                                      activeTrackColor: ShuttleTheme.neonTeal.withValues(alpha: 0.3),
-                                      inactiveThumbColor: Colors.grey,
-                                      inactiveTrackColor: Colors.grey.withValues(alpha: 0.3),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ],
-                        if (widget.isLoggedIn) ...[
-                          const SizedBox(height: 10),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.info_outline,
-                                  size: 12,
-                                  color: ShuttleTheme.onBackground.withValues(alpha: 0.4),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    'To join the roster, tap any (Open) slot.',
-                                    style: ShuttleTheme.bodySm.copyWith(
-                                      color: ShuttleTheme.onBackground.withValues(alpha: 0.5),
-                                      fontSize: 10,
-                                      fontStyle: FontStyle.italic,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
                     ],
                   ),
-                ),
-              ],
+                  ),
+                ],
               ),
             ),
           ],

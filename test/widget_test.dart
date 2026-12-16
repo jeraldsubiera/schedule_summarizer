@@ -6,6 +6,8 @@ import 'package:shuttle_summary/utils/parser_engine.dart';
 import 'package:shuttle_summary/models/session_model.dart';
 import 'package:shuttle_summary/utils/image_compressor.dart';
 import 'package:shuttle_summary/views/main_view.dart';
+import 'package:shuttle_summary/widgets/accordion_input.dart';
+import 'package:shuttle_summary/widgets/bottom_nav_bar.dart';
 
 void main() {
   test('ParserEngine default sessions parsing test', () {
@@ -371,6 +373,67 @@ CLOSED!
     expect(find.text('Dedicated Club Hubs & Multi-Sport Play'), findsOneWidget);
     expect(find.text('Transparent Fee & Payment Tracking'), findsOneWidget);
     expect(find.text('Custom Gamer Profile & Privacy Control'), findsOneWidget);
+  });
+
+  testWidgets('Admin hides Create Schedule tab and moves Paste Schedule into tab 1', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // Network images always fail (HTTP 400) in widget tests; ignore those errors.
+    final originalOnError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (details.exception is NetworkImageLoadException) return;
+      originalOnError?.call(details);
+    };
+    addTearDown(() => FlutterError.onError = originalOnError);
+
+    SharedPreferences.setMockInitialValues({
+      'is_logged_in': true,
+      'logged_in_user': 'Admin User',
+      'login_role': 'Admin',
+      'login_club_id': '',
+    });
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MainView(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // Home page should not show AccordionInput, and Create Schedule tab is hidden
+    expect(find.byType(AccordionInput), findsNothing);
+    expect(find.text('Create Schedule'), findsNothing);
+    expect(find.text('Paste Schedule'), findsOneWidget);
+
+    // Tapping Paste Schedule tab opens the Paste Schedule section
+    await tester.tap(find.text('Paste Schedule'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('PASTE SCHEDULE'), findsOneWidget);
+    expect(find.byType(AccordionInput), findsOneWidget);
+    expect(find.text('CREATE NEW SCHEDULE'), findsNothing);
+  });
+
+  testWidgets('BottomNavBar shows Paste Schedule icon instead of Create Schedule for Admin by default', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          bottomNavigationBar: BottomNavBar(
+            currentIndex: 0,
+            isAdmin: true,
+            onTap: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byIcon(Icons.content_paste_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.add_box_outlined), findsNothing);
   });
 }
 
