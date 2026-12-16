@@ -6,6 +6,8 @@ enum ShuttleThemeMode {
   dark,
   plain,
   contrast,
+  whiteChristmas,
+  redChristmas,
 }
 
 class ShuttleTheme {
@@ -14,6 +16,14 @@ class ShuttleTheme {
 
   static ShuttleThemeMode get currentMode => themeNotifier.value;
   static set currentMode(ShuttleThemeMode mode) => themeNotifier.value = mode;
+
+  static bool get isChristmas =>
+      currentMode == ShuttleThemeMode.whiteChristmas ||
+      currentMode == ShuttleThemeMode.redChristmas;
+
+  static bool get isLightTheme =>
+      currentMode == ShuttleThemeMode.plain ||
+      currentMode == ShuttleThemeMode.whiteChristmas;
 
   // Glow Color Palette (Inspired by Slay or Sashay poster)
   static Color get neonPink {
@@ -26,6 +36,10 @@ class ShuttleTheme {
         return const Color(0xFFD97706); // Amber
       case ShuttleThemeMode.contrast:
         return const Color(0xFFFFFF00); // Stark Yellow
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFDC2626); // Festive Crimson Red
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFFFF4D4D); // Bright Christmas Red
     }
   }
 
@@ -39,6 +53,10 @@ class ShuttleTheme {
         return const Color(0xFF2563EB); // Royal blue
       case ShuttleThemeMode.contrast:
         return const Color(0xFF00FFFF); // Stark Cyan
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFF15803D); // Evergreen Holly
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFF34D399); // Pine Emerald
     }
   }
 
@@ -52,6 +70,10 @@ class ShuttleTheme {
         return const Color(0xFF059669); // Forest green
       case ShuttleThemeMode.contrast:
         return const Color(0xFFFFFFFF); // Stark White
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFB45309); // Warm Gold
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFFFBBF24); // Christmas Gold
     }
   }
   
@@ -67,6 +89,10 @@ class ShuttleTheme {
         return const Color(0xFFDBEAFE);
       case ShuttleThemeMode.contrast:
         return const Color(0xFF000000);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFFEE2E2);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFF7F1D1D);
     }
   }
 
@@ -80,6 +106,10 @@ class ShuttleTheme {
         return const Color(0xFF4B5563);
       case ShuttleThemeMode.contrast:
         return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFF475569);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFFFCA5A5);
     }
   }
 
@@ -93,6 +123,10 @@ class ShuttleTheme {
         return const Color(0xFFF3F4F6);
       case ShuttleThemeMode.contrast:
         return const Color(0xFF000000);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFDCFCE7);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFF14532D);
     }
   }
 
@@ -109,6 +143,10 @@ class ShuttleTheme {
         return const Color(0xFFF9FAFB);
       case ShuttleThemeMode.contrast:
         return const Color(0xFF000000);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFF8FAFC); // Crisp Snow White
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFF2B090D); // Deep Christmas Burgundy
     }
   }
 
@@ -122,6 +160,10 @@ class ShuttleTheme {
         return const Color(0xFFFFFFFF);
       case ShuttleThemeMode.contrast:
         return const Color(0xFF000000);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFF3B0D13);
     }
   }
 
@@ -135,6 +177,10 @@ class ShuttleTheme {
         return const Color(0xFFF3F4F6);
       case ShuttleThemeMode.contrast:
         return const Color(0xFF000000);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFF1F5F9);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFF4E131B);
     }
   }
 
@@ -148,6 +194,10 @@ class ShuttleTheme {
         return const Color(0xFFE5E7EB);
       case ShuttleThemeMode.contrast:
         return const Color(0xFF000000);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFE2E8F0);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFF1E0508);
     }
   }
 
@@ -161,6 +211,10 @@ class ShuttleTheme {
         return const Color(0xFFFFFFFF);
       case ShuttleThemeMode.contrast:
         return const Color(0xFF000000);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFF3B0D13);
     }
   }
 
@@ -174,6 +228,10 @@ class ShuttleTheme {
         return const Color(0xFFF9FAFB);
       case ShuttleThemeMode.contrast:
         return const Color(0xFF000000);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFF8FAFC);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFF451017);
     }
   }
 
@@ -187,6 +245,10 @@ class ShuttleTheme {
         return const Color(0xFFF3F4F6);
       case ShuttleThemeMode.contrast:
         return const Color(0xFF000000);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFF1F5F9);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFF54151E);
     }
   }
 
@@ -200,6 +262,10 @@ class ShuttleTheme {
         return const Color(0xFFE5E7EB);
       case ShuttleThemeMode.contrast:
         return const Color(0xFF000000);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFE2E8F0);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFF661B25);
     }
   }
 
@@ -213,6 +279,10 @@ class ShuttleTheme {
         return const Color(0xFFD1D5DB);
       case ShuttleThemeMode.contrast:
         return const Color(0xFF000000);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFCBD5E1);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFF7A222E);
     }
   }
 
@@ -227,6 +297,10 @@ class ShuttleTheme {
         return const Color(0xFFFFFFFF);
       case ShuttleThemeMode.contrast:
         return const Color(0xFF000000);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFFFFFFFF);
     }
   }
 
@@ -240,6 +314,10 @@ class ShuttleTheme {
         return const Color(0xFF1E3A8A);
       case ShuttleThemeMode.contrast:
         return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFF991B1B);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFFFEE2E2);
     }
   }
 
@@ -253,6 +331,10 @@ class ShuttleTheme {
         return const Color(0xFFFFFFFF);
       case ShuttleThemeMode.contrast:
         return const Color(0xFF000000);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFF2B090D);
     }
   }
 
@@ -266,6 +348,10 @@ class ShuttleTheme {
         return const Color(0xFF111827);
       case ShuttleThemeMode.contrast:
         return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFF14532D);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFFDCFCE7);
     }
   }
 
@@ -279,6 +365,10 @@ class ShuttleTheme {
         return const Color(0xFFFFFFFF);
       case ShuttleThemeMode.contrast:
         return const Color(0xFF000000);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFF2B090D);
     }
   }
 
@@ -292,6 +382,10 @@ class ShuttleTheme {
         return const Color(0xFF111827);
       case ShuttleThemeMode.contrast:
         return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFF0F172A);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFFFFFDF9);
     }
   }
 
@@ -305,6 +399,10 @@ class ShuttleTheme {
         return const Color(0xFF111827);
       case ShuttleThemeMode.contrast:
         return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFF0F172A);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFFFFFDF9);
     }
   }
 
@@ -318,6 +416,10 @@ class ShuttleTheme {
         return const Color(0xFF4B5563);
       case ShuttleThemeMode.contrast:
         return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFF475569);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFFFECDD3);
     }
   }
 
@@ -331,6 +433,10 @@ class ShuttleTheme {
         return const Color(0xFF111827);
       case ShuttleThemeMode.contrast:
         return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFF0F172A);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFFFFFDF9);
     }
   }
 
@@ -345,6 +451,10 @@ class ShuttleTheme {
         return const Color(0xFFD1D5DB);
       case ShuttleThemeMode.contrast:
         return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFCBD5E1);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0xFF9F1239);
     }
   }
 
@@ -358,6 +468,10 @@ class ShuttleTheme {
         return const Color(0xFFE5E7EB);
       case ShuttleThemeMode.contrast:
         return const Color(0xFFFFFFFF);
+      case ShuttleThemeMode.whiteChristmas:
+        return const Color(0xFFFECACA);
+      case ShuttleThemeMode.redChristmas:
+        return const Color(0x4DFBBF24);
     }
   }
 
@@ -441,12 +555,12 @@ class ShuttleTheme {
 
   // Theme definition
   static ThemeData get lightThemeData {
-    final bool isPlain = currentMode == ShuttleThemeMode.plain;
+    final bool isLight = isLightTheme;
     return ThemeData(
       useMaterial3: true,
-      brightness: isPlain ? Brightness.light : Brightness.dark,
+      brightness: isLight ? Brightness.light : Brightness.dark,
       colorScheme: ColorScheme(
-        brightness: isPlain ? Brightness.light : Brightness.dark,
+        brightness: isLight ? Brightness.light : Brightness.dark,
         primary: primary,
         onPrimary: onPrimary,
         secondary: secondary,

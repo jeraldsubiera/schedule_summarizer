@@ -50,6 +50,7 @@ class _MainViewState extends State<MainView> {
   String _pastedText = '';
   bool _rememberSchedule = false;
   bool _filterIncompleteRoster = false;
+  bool _filterMyGames = false;
   String _scheduleCategory = 'released'; // 'released', 'draft', or 'completed'
   String _createSelectedCurrency = 'SGD';
 
@@ -675,6 +676,7 @@ class _MainViewState extends State<MainView> {
       _sessions = _sessions.where((s) => s.firestoreId != null).toList();
       _searchQuery = '';
       _filterIncompleteRoster = false;
+      _filterMyGames = false;
     });
 
     await prefs.setString(_prefSessionsKey, BadmintonSession.encodeList(_sessions));
@@ -2316,6 +2318,8 @@ class _MainViewState extends State<MainView> {
                     _buildThemeChip('Dark Mode', ShuttleThemeMode.dark, ShuttleTheme.neonTeal),
                     _buildThemeChip('Plain (Light)', ShuttleThemeMode.plain, ShuttleTheme.neonYellow),
                     _buildThemeChip('High Contrast', ShuttleThemeMode.contrast, Colors.white),
+                    _buildThemeChip('White Christmas', ShuttleThemeMode.whiteChristmas, const Color(0xFFDC2626)),
+                    _buildThemeChip('Red Christmas', ShuttleThemeMode.redChristmas, const Color(0xFFFF4D4D)),
                   ],
                 ),
               ],
@@ -3932,9 +3936,49 @@ class _MainViewState extends State<MainView> {
         SearchAutocomplete(
           allPlayers: allPlayers,
           initialValue: _searchQuery,
+          myGamesEnabled: _filterMyGames,
+          onMyGamesChanged: (enabled) {
+            if (enabled) {
+              final nick = _userNickname.trim().isNotEmpty
+                  ? _userNickname.trim()
+                  : (_loggedInUser?.trim() ?? '');
+              if (nick.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Please set your nickname in Profile first.',
+                      style: ShuttleTheme.bodyMd.copyWith(
+                        color: ShuttleTheme.onBackground,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    backgroundColor: ShuttleTheme.neonPink,
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+                return;
+              }
+              setState(() {
+                _filterMyGames = true;
+                _searchQuery = nick;
+              });
+            } else {
+              setState(() {
+                _filterMyGames = false;
+                _searchQuery = '';
+              });
+            }
+          },
           onSearch: (query) {
             setState(() {
               _searchQuery = query;
+              final nick = _userNickname.trim().isNotEmpty
+                  ? _userNickname.trim()
+                  : (_loggedInUser?.trim() ?? '');
+              if (_filterMyGames &&
+                  query.trim().toLowerCase() != nick.toLowerCase()) {
+                _filterMyGames = false;
+              }
             });
           },
         ),
@@ -6156,6 +6200,14 @@ class _MainViewState extends State<MainView> {
                                 DropdownMenuItem(
                                   value: ShuttleThemeMode.contrast,
                                   child: Text('High Contrast', style: TextStyle(color: ShuttleTheme.onBackground)),
+                                ),
+                                DropdownMenuItem(
+                                  value: ShuttleThemeMode.whiteChristmas,
+                                  child: Text('White Christmas', style: TextStyle(color: ShuttleTheme.onBackground)),
+                                ),
+                                DropdownMenuItem(
+                                  value: ShuttleThemeMode.redChristmas,
+                                  child: Text('Red Christmas', style: TextStyle(color: ShuttleTheme.onBackground)),
                                 ),
                               ],
                               onChanged: (ShuttleThemeMode? newMode) async {

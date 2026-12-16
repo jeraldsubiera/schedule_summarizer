@@ -5,12 +5,16 @@ class SearchAutocomplete extends StatefulWidget {
   final List<String> allPlayers;
   final Function(String query) onSearch;
   final String initialValue;
+  final bool myGamesEnabled;
+  final ValueChanged<bool>? onMyGamesChanged;
 
   const SearchAutocomplete({
     super.key,
     required this.allPlayers,
     required this.onSearch,
     this.initialValue = '',
+    this.myGamesEnabled = false,
+    this.onMyGamesChanged,
   });
 
   @override
@@ -34,7 +38,8 @@ class _SearchAutocompleteState extends State<SearchAutocomplete> {
   @override
   void didUpdateWidget(covariant SearchAutocomplete oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialValue != oldWidget.initialValue) {
+    if (widget.initialValue != oldWidget.initialValue &&
+        _searchController.text != widget.initialValue) {
       _searchController.text = widget.initialValue;
     }
   }
@@ -155,6 +160,38 @@ class _SearchAutocompleteState extends State<SearchAutocomplete> {
                   ),
                 ),
               ),
+              if (widget.onMyGamesChanged != null) ...[
+                const SizedBox(width: 10),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'My Games',
+                      style: ShuttleTheme.bodySm.copyWith(
+                        color: widget.myGamesEnabled
+                            ? ShuttleTheme.neonTeal
+                            : ShuttleTheme.onBackground.withValues(alpha: 0.7),
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    SizedBox(
+                      height: 28,
+                      child: Transform.scale(
+                        scale: 0.8,
+                        child: Switch(
+                          value: widget.myGamesEnabled,
+                          onChanged: widget.onMyGamesChanged,
+                          activeThumbColor: ShuttleTheme.neonTeal,
+                          activeTrackColor: ShuttleTheme.neonTeal.withValues(alpha: 0.3),
+                          inactiveThumbColor: Colors.grey,
+                          inactiveTrackColor: Colors.grey.withValues(alpha: 0.3),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
 

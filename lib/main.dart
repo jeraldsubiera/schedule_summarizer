@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'theme.dart';
 import 'views/main_view.dart';
+import 'widgets/snow_overlay.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,6 +30,8 @@ class _ShuttleSummaryAppState extends State<ShuttleSummaryApp> {
     if (modeStr == 'cyber') mode = ShuttleThemeMode.cyber;
     if (modeStr == 'plain') mode = ShuttleThemeMode.plain;
     if (modeStr == 'contrast') mode = ShuttleThemeMode.contrast;
+    if (modeStr == 'whiteChristmas') mode = ShuttleThemeMode.whiteChristmas;
+    if (modeStr == 'redChristmas') mode = ShuttleThemeMode.redChristmas;
     ShuttleTheme.currentMode = mode;
   }
 
@@ -44,6 +47,19 @@ class _ShuttleSummaryAppState extends State<ShuttleSummaryApp> {
           title: 'Play Play Lah! - Badminton Schedule Summarizer',
           theme: ShuttleTheme.lightThemeData,
           debugShowCheckedModeBanner: false,
+          builder: (context, child) {
+            if (!ShuttleTheme.isChristmas) {
+              return child ?? const SizedBox.shrink();
+            }
+            return Stack(
+              children: [
+                child ?? const SizedBox.shrink(),
+                const Positioned.fill(
+                  child: SnowOverlay(),
+                ),
+              ],
+            );
+          },
           home: ResponsiveFrameSelector(
             initialSharedText: shared,
             initialInviteEmail: invite,
@@ -112,6 +128,28 @@ class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
         return const BoxDecoration(
           color: Colors.black,
         );
+      case ShuttleThemeMode.whiteChristmas:
+        return const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFFF8FAFC), // Crisp Snow White
+              Color(0xFFE0F2FE), // Soft Ice Blue
+            ],
+          ),
+        );
+      case ShuttleThemeMode.redChristmas:
+        return const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF2B090D), // Deep Christmas Burgundy
+              Color(0xFF5C1119), // Rich Festive Crimson
+            ],
+          ),
+        );
     }
   }
 
@@ -128,7 +166,7 @@ class _ResponsiveFrameSelectorState extends State<ResponsiveFrameSelector> {
       );
     }
 
-    final bool isPlain = ShuttleTheme.currentMode == ShuttleThemeMode.plain;
+    final bool isPlain = ShuttleTheme.isLightTheme;
 
     return Scaffold(
       body: Container(
